@@ -1,5 +1,20 @@
 package com.majidkabir.aulaplus.ui.screens
 
+import androidx.compose.material.icons.filled.Slideshow
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import com.majidkabir.aulaplus.ui.components.MediaThumb
 import com.majidkabir.aulaplus.core.AulaDate
 import android.content.Intent
@@ -97,12 +112,72 @@ fun MediaViewer(initialItems: List<Media>, start: Int, children: List<Child> = e
     val pager = rememberPagerState(initialPage = start.coerceIn(0, (items.size - 1).coerceAtLeast(0))) { items.size }
     var sharing by remember { mutableStateOf(false) }
     var showInfo by remember { mutableStateOf(true) }
+    // Zoom of the photo on screen; reset when another photo is shown.
+    var zoom by remember { mutableFloatStateOf(1f) }
+    var pan by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    var dragDown by remember { mutableFloatStateOf(0f) }
+    var slideshow by remember { mutableStateOf(false) }
+    var more by remember { mutableStateOf(false) }
+    LaunchedEffect(pager.currentPage) { zoom = 1f; pan = androidx.compose.ui.geometry.Offset.Zero }
+    LaunchedEffect(slideshow) {
+        // Slideshow: next photo every 3 seconds, stops at the end or when the screen is tapped.
+        if (!slideshow) return@LaunchedEffect
+        showInfo = false
+        while (slideshow) {
+            kotlinx.coroutines.delay(3000)
+            if (!slideshow) break
+            if (pager.currentPage + 1 < items.size) pager.animateScrollToPage(pager.currentPage + 1) else slideshow = false
+        }
+    }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Box(Modifier.fillMaxSize().background(Color.Black)) {
-            HorizontalPager(pager, Modifier.fillMaxSize()) { i ->
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = (1f - dragDown / 900f).coerceIn(0.3f, 1f)))) {
+            HorizontalPager(pager, Modifier.fillMaxSize()
+                .graphicsLayer { translationY = dragDown; val s = 1f - (dragDown / 3000f).coerceAtMost(0.15f); scaleX = s; scaleY = s }
+                // Swipe down to close (when not zoomed), like Photos.
+                .pointerInput(Unit) {
+                    detectVerticalDragGestures(
+                        onDragEnd = { if (dragDown > 300f) onClose() else dragDown = 0f },
+                        onDragCancel = { dragDown = 0f },
+                    ) { change, dy -> if (zoom <= 1f) { dragDown = (dragDown + dy).coerceAtLeast(0f); change.consume() } }
+                },
+                userScrollEnabled = zoom <= 1f) { i ->
                 val m = items[i]
-                Box(Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null,
-                    onClickLabel = L.t("Vis eller skjul tags")) { showInfo = !showInfo }, contentAlignment = Alignment.Center) {
+                val pageZoom = if (i == pager.currentPage) zoom else 1f
+                val pagePan = if (i == pager.currentPage) pan else androidx.compose.ui.geometry.Offset.Zero
+                Box(Modifier.fillMaxSize()
+                    .pointerInput(m.id) {
+                        detectTapGestures(
+                            onTap = { if (slideshow) slideshow = false else showInfo = !showInfo },
+                            onDoubleTap = { p ->
+                                // Double-tap: zoom in on that spot, or back out.
+                                if (zoom > 1f) { zoom = 1f; pan = androidx.compose.ui.geometry.Offset.Zero }
+                                else {
+                                    zoom = 2.5f
+                                    val c = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f)
+                                    pan = clampPan((c - p) * 1.5f, size.width.toFloat(), size.height.toFloat(), 2.5f)
+                                }
+                            },
+                        )
+                    }
+                    .pointerInput(m.id) {
+                        // Pinch to zoom; drag to move when zoomed. One finger at 1× is left to the pager.
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false)
+                            do {
+                                val event = awaitPointerEvent()
+                                val pinching = event.changes.count { it.pressed } > 1
+                                if (pinching || zoom > 1f) {
+                                    zoom = (zoom * event.calculateZoom()).coerceIn(1f, 5f)
+                                    pan = clampPan(pan + event.calculatePan(), size.width.toFloat(), size.height.toFloat(), zoom)
+                                    event.changes.forEach { if (it.positionChanged()) it.consume() }
+                                }
+                            } while (event.changes.any { it.pressed })
+                            if (zoom < 1.02f) { zoom = 1f; pan = androidx.compose.ui.geometry.Offset.Zero }
+                        }
+                    }
+                    .graphicsLayer { scaleX = pageZoom; scaleY = pageZoom; translationX = pagePan.x; translationY = pagePan.y }
+                    .semantics { onClick(L.t("Vis eller skjul tags")) { showInfo = !showInfo; true } },
+                    contentAlignment = Alignment.Center) {
                     var imageSize by remember(m.id) { mutableStateOf<androidx.compose.ui.geometry.Size?>(null) }
                     SubcomposeAsyncImage(
                         model = if (m.isVideo) aulaImage(ctx, "t${m.id}", m.thumbUrl) else aulaImage(ctx, "f${m.id}", m.fullUrl ?: m.thumbUrl),
@@ -144,10 +219,14 @@ fun MediaViewer(initialItems: List<Media>, start: Int, children: List<Child> = e
                 }
             }
             val current = items.getOrNull(pager.currentPage)
-            AnimatedVisibility(showInfo && current != null, Modifier.align(Alignment.BottomCenter), enter = fadeIn(), exit = fadeOut()) {
-                current?.let { MediaInfo(it, children, it.id in newIds, onLearn = { c -> learnFace(it, c) }) }
+            AnimatedVisibility(showInfo && current != null && zoom <= 1f && dragDown == 0f, Modifier.align(Alignment.BottomCenter), enter = fadeIn(), exit = fadeOut()) {
+                Column {
+                    current?.let { MediaInfo(it, children, it.id in newIds, onLearn = { c -> learnFace(it, c) }) }
+                    if (items.size > 1) Filmstrip(items, pager.currentPage) { i -> scope.launch { pager.animateScrollToPage(i) } }
+                }
             }
-            Row(Modifier.fillMaxWidth().systemBarsPadding().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            AnimatedVisibility(showInfo && dragDown == 0f, enter = fadeIn(), exit = fadeOut()) {
+            Row(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.45f)).systemBarsPadding().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onClose) { Icon(Icons.Filled.Close, L.t("Luk"), tint = Color.White) }
                 val at = items.getOrNull(pager.currentPage)?.dateMs?.let { java.time.Instant.ofEpochMilli(it).atZone(AulaDate.copenhagen) }
                 Column(Modifier.weight(1f)) {
@@ -215,6 +294,40 @@ fun MediaViewer(initialItems: List<Media>, start: Int, children: List<Child> = e
                     if (sharing) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
                     else Icon(Icons.Filled.Share, L.t("Gem eller del"), tint = Color.White)
                 }
+                if (items.size > 1) Box {
+                    IconButton(onClick = { more = true }) { Icon(Icons.Filled.MoreVert, L.t("Mere"), tint = Color.White) }
+                    DropdownMenu(more, onDismissRequest = { more = false }) {
+                        DropdownMenuItem(text = { Text(L.t("Diasshow")) }, leadingIcon = { Icon(Icons.Filled.Slideshow, null) },
+                            onClick = { more = false; slideshow = true })
+                    }
+                }
+            }
+            }
+        }
+    }
+}
+
+/** Keeps a zoomed photo from being dragged off screen. */
+private fun clampPan(p: androidx.compose.ui.geometry.Offset, w: Float, h: Float, zoom: Float): androidx.compose.ui.geometry.Offset {
+    val maxX = (w * (zoom - 1f)) / 2f
+    val maxY = (h * (zoom - 1f)) / 2f
+    return androidx.compose.ui.geometry.Offset(p.x.coerceIn(-maxX, maxX), p.y.coerceIn(-maxY, maxY))
+}
+
+/** Small thumbnails of all photos: tap one to jump there, like the strip in Photos. */
+@Composable
+private fun Filmstrip(items: List<Media>, current: Int, onPick: (Int) -> Unit) {
+    val state = androidx.compose.foundation.lazy.rememberLazyListState(current)
+    LaunchedEffect(current) { state.animateScrollToItem((current - 3).coerceAtLeast(0)) }
+    androidx.compose.foundation.lazy.LazyRow(state = state, modifier = Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.75f))
+        .navigationBarsPadding().padding(vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp)) {
+        items(items.size) { i ->
+            val on = i == current
+            Box(Modifier.size(if (on) 44.dp else 32.dp, 44.dp)
+                .then(if (on) Modifier.border(2.dp, Color.White) else Modifier)
+                .clickable(onClickLabel = L.t("Billede %d af %d", i + 1, items.size)) { onPick(i) }) {
+                MediaThumb(items[i], Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             }
         }
     }
