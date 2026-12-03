@@ -204,6 +204,8 @@ object L {
         "Ingen kontakter" to "No contacts",
         "Ingen notifikationer" to "No notifications",
         "Ingen opslag" to "No posts",
+        "Diasshow" to "Slideshow",
+        "Billede %d af %d" to "Photo %d of %d",
         "Oversæt" to "Translate",
         "Vis original" to "Show original",
         "Kunne ikke oversætte – prøv igen" to "Couldn't translate – try again",
