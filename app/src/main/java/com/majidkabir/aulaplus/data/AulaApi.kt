@@ -330,7 +330,8 @@ object AulaApi {
     }
 
     /** [weekly]: the same times every week from that day. */
-    suspend fun savePlan(p: DayPlan, weekly: Boolean = false) {
+    /** Sets the times for this weekday, every week from [DayPlan.date] on (Aula keeps them per weekday). */
+    suspend fun savePlan(p: DayPlan) {
         val entry = p.entry ?: "08:00"
         val exit = p.exit ?: "16:00"
         val kind = PickupKind.of(p.kind) ?: PickupKind.PICKED_UP_BY
@@ -347,12 +348,13 @@ object AulaApi {
         val endYear = if (d.monthValue > 6) d.year + 1 else d.year
         call("presence.updatePresenceTemplate", body = buildJsonObject {
             put("institutionProfileId", p.childId)
+            put("dayOfWeek", d.dayOfWeek.value) // Monday = 1
             put("byDate", p.date)
             put("presenceActivity", activity)
             put("comment", p.comment ?: "")
-            put("repeatPattern", if (weekly) "weekly" else "never")
+            put("repeatPattern", "weekly")
             put("expiresAt", "$endYear-06-30T00:00:00+00:00")
-            if (p.templateId != null && (!p.repeats || weekly)) put("id", p.templateId)
+            if (p.templateId != null && p.repeats) put("id", p.templateId)
         })
     }
 

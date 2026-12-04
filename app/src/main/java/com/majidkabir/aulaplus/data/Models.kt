@@ -340,6 +340,30 @@ data class DayPlan(
     val repeats: Boolean = false,
 )
 
+/** One weekday of the fixed week: its times (Aula's weekly template), the next date, and a one-off day coming up. */
+data class WeekdayPlan(val next: LocalDate, val plan: DayPlan?, val exception: DayPlan?) {
+    companion object {
+        /** Monday–Friday, each with its next date from [today] (today included). */
+        fun week(plans: List<DayPlan>, childId: Int, today: LocalDate): List<WeekdayPlan> {
+            val monday = today.minusDays((today.dayOfWeek.value - 1).toLong())
+            return (0L until 5L).map { i ->
+                val thisWeek = monday.plusDays(i)
+                val next = if (thisWeek.isBefore(today)) thisWeek.plusWeeks(1) else thisWeek
+                val same = plans.filter { it.childId == childId && LocalDate.parse(it.date).dayOfWeek == thisWeek.dayOfWeek }
+                val weekly = same.firstOrNull { it.repeats && !it.isOnVacation && it.date == next.toString() }
+                    ?: same.lastOrNull { it.repeats && !it.isOnVacation }
+                val base = weekly ?: same.firstOrNull { !it.isOnVacation && it.date == next.toString() }
+                    ?: same.lastOrNull { !it.isOnVacation }
+                val exception = same.firstOrNull { p ->
+                    !LocalDate.parse(p.date).isBefore(today) && (p.isOnVacation ||
+                        (!p.repeats && weekly != null && (p.entry != weekly.entry || p.exit != weekly.exit)))
+                }
+                WeekdayPlan(next, base?.copy(date = next.toString(), isOnVacation = false), exception)
+            }
+        }
+    }
+}
+
 @Serializable
 data class PresencePermissions(
     val childId: Int,
