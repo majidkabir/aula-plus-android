@@ -6,24 +6,37 @@ import androidx.compose.runtime.setValue
 import java.util.Locale
 
 /**
- * Tiny localization: Danish strings are the keys, English comes from this table
- * (shared with the iOS app's String Catalog). Format with %s / %d.
+ * Tiny localization: Danish strings are the keys, English comes from this table and Persian from
+ * [faStrings] (shared with the iOS app's String Catalog). Format with %s / %d.
  */
 object L {
-    /** "" = follow the phone, "da" or "en". Observable so the UI recomposes on change. */
+    /** "" = follow the phone, "da", "en" or "fa". Observable so the UI recomposes on change. */
     var override by mutableStateOf("")
 
-    val isEnglish: Boolean
+    /** "da", "en" or "fa". */
+    val language: String
         get() = when (override) {
-            "da" -> false
-            "en" -> true
-            else -> Locale.getDefault().language != "da"
+            "da", "en", "fa" -> override
+            else -> when (Locale.getDefault().language) { "da" -> "da"; "fa" -> "fa"; else -> "en" }
         }
 
-    val locale: Locale get() = if (isEnglish) Locale.UK else Locale("da", "DK")
+    val isEnglish: Boolean get() = language == "en"
+    val isPersian: Boolean get() = language == "fa"
+    /** Persian is written right to left; the whole UI mirrors. */
+    val isRtl: Boolean get() = isPersian
+
+    val locale: Locale get() = when (language) {
+        "en" -> Locale.UK
+        "fa" -> Locale("fa", "DK")
+        else -> Locale("da", "DK")
+    }
 
     fun t(key: String, vararg args: Any): String {
-        val template = if (isEnglish) en[key] ?: key else key
+        val template = when (language) {
+            "en" -> en[key] ?: key
+            "fa" -> faStrings[key] ?: en[key] ?: key
+            else -> key
+        }
         if (args.isEmpty()) return template
         // A bad template must never crash the UI.
         return runCatching { String.format(locale, template, *args) }.getOrElse { template }
@@ -222,6 +235,8 @@ object L {
         "Diasshow" to "Slideshow",
         "Billede %d af %d" to "Photo %d of %d",
         "Oversæt" to "Translate",
+        "Oversæt til" to "Translate into",
+        "Viser teksten oversat" to "Shows the translated text",
         "Vis original" to "Show original",
         "Kunne ikke oversætte – prøv igen" to "Couldn't translate – try again",
         "Fra beskeden" to "From the message",

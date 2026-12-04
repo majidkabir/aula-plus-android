@@ -37,23 +37,41 @@ private suspend fun <T> Task<T>.await(): T = suspendCancellableCoroutine { c ->
     addOnFailureListener { c.resumeWithException(it) }
 }
 
-/** Danish → English on the phone (ML Kit; the language pack is downloaded once, ~30 MB). */
+/** What "Oversæt" translates into (Settings → "Oversæt til"). */
+enum class TranslateTarget(val code: String, val label: String, val mlKit: String) {
+    EN("en", "English", TranslateLanguage.ENGLISH),
+    FA("fa", "فارسی", TranslateLanguage.PERSIAN),
+}
+
+/** Danish → English or Persian on the phone (ML Kit; each language pack is downloaded once, ~30 MB). */
 object Translator {
-    private val client by lazy {
-        Translation.getClient(TranslatorOptions.Builder()
-            .setSourceLanguage(TranslateLanguage.DANISH).setTargetLanguage(TranslateLanguage.ENGLISH).build())
-    }
-    private val cache = mutableMapOf<String, String>()
+    private var stored by mutableStateOf(
+        if (com.majidkabir.aulaplus.AulaApp.isReady) com.majidkabir.aulaplus.AulaApp.prefs.getString("translateTo", "") ?: "" else "")
+
+    /** The setting, else Persian when the app is in Persian, else English. */
+    var target: TranslateTarget
+        get() = TranslateTarget.entries.firstOrNull { it.code == stored } ?: if (L.isPersian) TranslateTarget.FA else TranslateTarget.EN
+        set(v) {
+            stored = v.code
+            if (com.majidkabir.aulaplus.AulaApp.isReady) com.majidkabir.aulaplus.AulaApp.prefs.edit().putString("translateTo", v.code).apply()
+        }
+
+    private val clients = mutableMapOf<TranslateTarget, com.google.mlkit.nl.translate.Translator>()
+    private val cache = mutableMapOf<Pair<TranslateTarget, String>, String>()
 
     suspend fun isDanish(text: String): Boolean =
         runCatching { LanguageIdentification.getClient().identifyLanguage(text.take(600)).await() == "da" }.getOrDefault(false)
 
-    suspend fun toEnglish(text: String): String {
-        cache[text]?.let { return it }
+    suspend fun translate(text: String, to: TranslateTarget = target): String {
+        cache[to to text]?.let { return it }
+        val client = clients.getOrPut(to) {
+            Translation.getClient(TranslatorOptions.Builder()
+                .setSourceLanguage(TranslateLanguage.DANISH).setTargetLanguage(to.mlKit).build())
+        }
         client.downloadModelIfNeeded().await()
         // Paragraph by paragraph keeps the layout.
         val out = text.split("\n").map { if (it.isBlank()) it else client.translate(it).await() }.joinToString("\n")
-        cache[text] = out
+        cache[to to text] = out
         return out
     }
 }
@@ -63,7 +81,9 @@ object Translator {
 fun TranslateBlock(html: String) {
     val plain = remember(html) { Html.plain(html).trim() }
     var danish by remember(html) { mutableStateOf(false) }
-    var english by remember(html) { mutableStateOf<String?>(null) }
+    val target = Translator.target
+    var results by remember(html) { mutableStateOf(mapOf<TranslateTarget, String>()) }
+    val english = results[target]
     var showing by remember(html) { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
@@ -72,13 +92,14 @@ fun TranslateBlock(html: String) {
     if (!danish) return
     Column {
         if (showing && english != null) {
-            Text(english!!, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(english, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         TextButton(onClick = {
             if (showing) { showing = false; return@TextButton }
+            if (english != null) { showing = true; return@TextButton }
             scope.launch {
                 busy = true; failed = false
-                runCatching { Translator.toEnglish(plain) }.onSuccess { english = it; showing = true }.onFailure { failed = true }
+                runCatching { Translator.translate(plain, target) }.onSuccess { results = results + (target to it); showing = true }.onFailure { failed = true }
                 busy = false
             }
         }) {
