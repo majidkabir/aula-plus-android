@@ -435,7 +435,7 @@ internal val faStrings: Map<String, String> = mapOf(
     "Kunne ikke hente %s." to "%s دانلود نشد.",
     "Kunne ikke opdatere" to "تازه‌سازی نشد",
     "Kunne ikke åbne filen" to "فایل باز نشد",
-    "Lavendel" to "اسطوخودوسی",
+    "Lavendel" to "یاسی",
     "Log ind med MitID" to "ورود با MitID",
     "Log ud" to "خروج از حساب",
     "Log ud af Aula+?" to "از Aula+ خارج می‌شوید؟",
