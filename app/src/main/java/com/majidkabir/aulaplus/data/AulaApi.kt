@@ -330,8 +330,9 @@ object AulaApi {
     }
 
     /** [weekly]: the same times every week from that day. */
-    /** Sets the times for this weekday, every week from [DayPlan.date] on (Aula keeps them per weekday). */
-    suspend fun savePlan(p: DayPlan) {
+    /** Sets the times for this weekday every week from [DayPlan.date] on ("Gentag ugentligt"),
+     *  or, with [onlyThisDay], for that one date (repeatPattern "never"; the fixed week is unchanged). */
+    suspend fun savePlan(p: DayPlan, onlyThisDay: Boolean = false) {
         val entry = p.entry ?: "08:00"
         val exit = p.exit ?: "16:00"
         val kind = PickupKind.of(p.kind) ?: PickupKind.PICKED_UP_BY
@@ -352,9 +353,10 @@ object AulaApi {
             put("byDate", p.date)
             put("presenceActivity", activity)
             put("comment", p.comment ?: "")
-            put("repeatPattern", "weekly")
-            put("expiresAt", "$endYear-06-30T00:00:00+00:00")
-            if (p.templateId != null && p.repeats) put("id", p.templateId)
+            put("repeatPattern", if (onlyThisDay) "never" else "weekly")
+            if (!onlyThisDay) put("expiresAt", "$endYear-06-30T00:00:00+00:00")
+            // Update the same kind of template; a one-day change never touches the weekly one.
+            if (p.templateId != null && p.repeats != onlyThisDay) put("id", p.templateId)
         })
     }
 
