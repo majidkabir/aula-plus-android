@@ -1,5 +1,6 @@
 package com.majidkabir.aulaplus.ui.screens
 
+import androidx.compose.material.icons.automirrored.filled.Logout
 import com.majidkabir.aulaplus.ui.components.MeAvatar
 import com.majidkabir.aulaplus.data.ParentTaskFinder
 import androidx.compose.material.icons.filled.Cake
@@ -30,7 +31,6 @@ import androidx.compose.material.icons.filled.FamilyRestroom
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Hotel
 import androidx.compose.material.icons.filled.Login
-import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.MedicalServices
 import androidx.compose.material.icons.filled.Newspaper
 import androidx.compose.material.icons.filled.Person
@@ -307,8 +307,8 @@ private data class Fact(val icon: ImageVector, val label: String, val value: Str
 private fun facts(p: Presence): List<Fact> = listOfNotNull(
     p.checkIn?.let { Fact(Icons.Filled.Login, L.t("Kom"), it) },
     if (p.checkIn == null && !Presence.isPlaceholder(p.plannedEntry, p.plannedExit)) p.plannedEntry?.let { Fact(Icons.Filled.Login, L.t("Afleveres"), it) } else null,
-    p.checkOut?.let { Fact(Icons.Filled.Logout, L.t("Gik"), it) },
-    if (p.checkOut == null && !Presence.isPlaceholder(p.plannedEntry, p.plannedExit)) p.plannedExit?.let { Fact(Icons.Filled.Logout, L.t("Hentes"), it) } else null,
+    p.checkOut?.let { Fact(Icons.AutoMirrored.Filled.Logout, L.t("Gik"), it) },
+    if (p.checkOut == null && !Presence.isPlaceholder(p.plannedEntry, p.plannedExit)) p.plannedExit?.let { Fact(Icons.AutoMirrored.Filled.Logout, L.t("Hentes"), it) } else null,
     p.exitWith?.let { Fact(Icons.Filled.Person, L.t("Hentes af"), it) },
     p.location?.let { Fact(Icons.Filled.Place, L.t("Lokation"), it) },
 )

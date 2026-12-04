@@ -2,6 +2,7 @@
 
 package com.majidkabir.aulaplus.ui.screens
 
+import androidx.compose.material.icons.filled.Translate
 import com.majidkabir.aulaplus.ui.components.TranslateBlock
 import com.majidkabir.aulaplus.ui.components.MeAvatar
 import androidx.compose.material.icons.filled.Add
@@ -1010,13 +1011,25 @@ fun SettingsScreen() {
                         IconTile(Icons.Filled.Language, Color(0xFF007AFF))
                         Text(L.t("Sprog"), style = MaterialTheme.typography.bodyLarge)
                     }
-                    val langs = listOf("" to L.t("Automatisk"), "da" to "Dansk", "en" to "English")
+                    val langs = listOf("" to L.t("Automatisk"), "da" to "Dansk", "en" to "English", "fa" to "فارسی")
                     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                         langs.forEachIndexed { i, (k, label) ->
                             SegmentedButton(L.override == k, {
                                 L.override = k
                                 if (AulaApp.isReady) AulaApp.prefs.edit().putString("lang", k).apply()
                             }, SegmentedButtonDefaults.itemShape(i, langs.size)) { Text(label, maxLines = 1) }
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        IconTile(Icons.Filled.Translate, Color(0xFF30B0C7))
+                        Text(L.t("Oversæt til"), style = MaterialTheme.typography.bodyLarge)
+                    }
+                    val targets = com.majidkabir.aulaplus.ui.components.TranslateTarget.entries
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        targets.forEachIndexed { i, t ->
+                            SegmentedButton(com.majidkabir.aulaplus.ui.components.Translator.target == t,
+                                { com.majidkabir.aulaplus.ui.components.Translator.target = t },
+                                SegmentedButtonDefaults.itemShape(i, targets.size)) { Text(t.label, maxLines = 1) }
                         }
                     }
                 }

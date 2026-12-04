@@ -23,7 +23,12 @@ class MainActivity : FragmentActivity() {
         setContent {
             val lockOn = AppLock.isEnabled
             LaunchedEffect(lockOn) { hideFromRecents(lockOn) }
-            AulaTheme { AulaRoot() }
+            // Persian mirrors the whole UI (Compose reads each text's own direction for alignment).
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalLayoutDirection provides
+                    if (com.majidkabir.aulaplus.core.L.isRtl) androidx.compose.ui.unit.LayoutDirection.Rtl
+                    else androidx.compose.ui.unit.LayoutDirection.Ltr,
+            ) { AulaTheme { AulaRoot() } }
         }
     }
 
