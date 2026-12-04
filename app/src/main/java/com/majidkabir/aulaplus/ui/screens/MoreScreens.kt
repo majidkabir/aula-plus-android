@@ -561,10 +561,10 @@ fun AlbumScreen(albumId: Int, childId: Int? = null) {
                                 mine.forEach { c ->
                                     Box {
                                         ChildAvatar(c, 20.dp)
-                                        if (FaceIndex.isFaceMatch(m, c.id)) FaceBadge(Modifier.align(Alignment.BottomEnd), 10.dp)
+                                        if (FaceIndex.isFaceMatch(m, c.id) || FaceIndex.isConfirmed(m, c.id)) FaceBadge(Modifier.align(Alignment.BottomEnd), 10.dp)
                                     }
                                 }
-                            } else if (childId != null && FaceIndex.isFaceMatch(m, childId)) FaceBadge(Modifier.align(Alignment.BottomStart).padding(5.dp), 18.dp)
+                            } else if (childId != null && (FaceIndex.isFaceMatch(m, childId) || FaceIndex.isConfirmed(m, childId))) FaceBadge(Modifier.align(Alignment.BottomStart).padding(5.dp), 18.dp)
                         }
                     }
                     repeat(3 - row.size) { Box(Modifier.weight(1f)) }

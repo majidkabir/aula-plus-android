@@ -104,9 +104,18 @@ fun MediaViewer(initialItems: List<Media>, start: Int, children: List<Child> = e
     var faceMenu by remember { mutableStateOf(false) }
     var tagging by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    // "Ja, det er Emma": tags the photo in Aula when allowed, and always remembers it on the phone.
     val learnFace: (Media, Child) -> Unit = { m, c ->
         scope.launch {
-            if (!FaceIndex.confirm(m, c.id)) Toast.makeText(ctx, L.t("Fandt ikke et ansigt på billedet."), Toast.LENGTH_SHORT).show()
+            FaceIndex.confirm(m, c.id)
+            if (m.canEditTags) {
+                tagging = true
+                runCatching { Repo.setTagged(c, true, m) }
+                    .onSuccess { u -> items = items.map { if (it.id == u.id) u else it }
+                        Toast.makeText(ctx, L.t("%s er tagget i Aula", c.firstName), Toast.LENGTH_SHORT).show() }
+                    .onFailure { Toast.makeText(ctx, L.t("Gemt på telefonen, men Aula afviste tagget: %s", it.message ?: ""), Toast.LENGTH_LONG).show() }
+                tagging = false
+            } else Toast.makeText(ctx, L.t("Gemt: %s er på billedet", c.firstName), Toast.LENGTH_SHORT).show()
         }
     }
     val pager = rememberPagerState(initialPage = start.coerceIn(0, (items.size - 1).coerceAtLeast(0))) { items.size }
@@ -244,7 +253,7 @@ fun MediaViewer(initialItems: List<Media>, start: Int, children: List<Child> = e
                     IconButton(onClick = { faceMenu = true }) { Icon(Icons.Filled.Face, L.t("Ansigtsgenkendelse"), tint = Color.White) }
                     DropdownMenu(faceMenu, onDismissRequest = { faceMenu = false }) {
                         children.forEach { c ->
-                            if (FaceIndex.isFaceMatch(shown, c.id)) DropdownMenuItem(text = { Text(L.t("Det er ikke %s", c.firstName)) },
+                            if (FaceIndex.isFaceMatch(shown, c.id) || FaceIndex.isConfirmed(shown, c.id)) DropdownMenuItem(text = { Text(L.t("Det er ikke %s", c.firstName)) },
                                 onClick = { faceMenu = false; FaceIndex.reject(shown, c.id) })
                             else if (!shown.isTagged(c.id)) DropdownMenuItem(text = { Text(L.t("Det er %s", c.firstName)) },
                                 onClick = { faceMenu = false; learnFace(shown, c) })
@@ -339,7 +348,8 @@ private fun MediaInfo(m: Media, children: List<Child>, isNew: Boolean, onLearn: 
     val mine = children.map { it.id }.toSet()
     val tags = m.tags.sortedBy { if (it.id in mine) 0 else 1 }
     val maybe = children.filter { FaceIndex.isFaceMatch(m, it.id) }
-    if (m.title == null && tags.isEmpty() && !isNew && maybe.isEmpty()) return
+    val confirmed = children.filter { FaceIndex.isConfirmed(m, it.id) }
+    if (m.title == null && tags.isEmpty() && !isNew && maybe.isEmpty() && confirmed.isEmpty()) return
     Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.75f))))
         .navigationBarsPadding().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         maybe.forEach { c ->
@@ -365,6 +375,15 @@ private fun MediaInfo(m: Media, children: List<Child>, isNew: Boolean, onLearn: 
             if (isNew) Text(L.t("NY"), color = Color.White, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Black),
                 modifier = Modifier.clip(CircleShape).background(Color(0xFFFF3B30)).padding(horizontal = 6.dp, vertical = 2.dp))
             m.title?.let { Text(it, color = Color.White, style = MaterialTheme.typography.titleSmall, maxLines = 2) }
+        }
+        // Said "yes" on the phone (Aula doesn't let parents tag here).
+        if (confirmed.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            FaceBadge(size = 16.dp)
+            confirmed.forEach { c ->
+                Text(c.firstName, color = Color.White, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    modifier = Modifier.clip(CircleShape).background(Color(0xFFAF52DE)).padding(horizontal = 8.dp, vertical = 4.dp)
+                        .semantics { contentDescription = L.t("%s, genkendt på telefonen", c.firstName) })
+            }
         }
         if (tags.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState())
             .clearAndSetSemantics { contentDescription = L.t("Tagget: %s", tags.joinToString(", ") { it.name }) },
