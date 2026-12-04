@@ -164,6 +164,30 @@ object Repo {
 
     val newGalleryCount: Int get() = photoCount(galleryNotifications.filter { it.isNewMedia || it.isTaggedInMedia })
 
+    /** Posts opened in this app; they leave "Ulæste" at once, even before Aula catches up. */
+    var readPostIds by androidx.compose.runtime.mutableStateOf(
+        if (com.majidkabir.aulaplus.AulaApp.isReady) com.majidkabir.aulaplus.AulaApp.prefs.getString("readPostIds", "").orEmpty()
+            .split(",").mapNotNull { it.toIntOrNull() }.toSet() else emptySet()
+    )
+        private set
+
+    /** Marks a post as read: here, and on Aula (opens it there like aula.dk, and clears its notifications). */
+    suspend fun markRead(postId: Int) {
+        if (postId !in readPostIds) {
+            readPostIds = (readPostIds + postId).sortedDescending().take(3000).toSet()
+            if (com.majidkabir.aulaplus.AulaApp.isReady) com.majidkabir.aulaplus.AulaApp.prefs.edit()
+                .putString("readPostIds", readPostIds.joinToString(",")).apply()
+        }
+        if (Demo.isOn) return
+        runCatching { AulaApi.post(postId) }
+        val list = notifications.value.orEmpty().filter { it.postId == postId }
+        if (list.isEmpty()) return
+        runCatching {
+            val owners = runCatching { AulaApi.bootstrap().guardianProfileIds }.getOrDefault(emptyList())
+            AulaApi.deleteNotifications(list, owners)
+        }.onSuccess { notifications.mutate { l -> l.filterNot { it.postId == postId } } }
+    }
+
     /** Clears the new markers for an album (and the photos shown in it), on Aula too. */
     suspend fun markSeen(albumId: Int? = null, childId: Int? = null, media: List<Media>) {
         if (Demo.isOn) return // keep screenshots stable
