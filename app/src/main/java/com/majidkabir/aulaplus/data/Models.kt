@@ -119,6 +119,8 @@ data class ThreadSummary(
     /** Aula's per-user subscription to the thread (needed to mute it). */
     val subscriptionId: Int? = null,
     val folderId: Int? = null,
+    /** Id of the newest entry Aula has in the thread (what its unread flag compares with). */
+    val latestMessageId: String? = null,
 )
 
 /** A message folder on Aula ("Slettet post" or one the user made). The inbox has no folder. */
@@ -178,6 +180,8 @@ data class ThreadPage(
     val isOwnMailbox: Boolean,
     /** Newest real message (incl. deleted ones and auto-replies) — what aula.dk moves the read marker to. */
     val readMarkerId: String? = null,
+    /** Newest entry of any kind (also "recipient added" lines). */
+    val newestAnyId: String? = null,
 )
 
 @Serializable

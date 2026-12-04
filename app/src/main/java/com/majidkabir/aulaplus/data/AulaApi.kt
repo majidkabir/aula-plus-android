@@ -696,6 +696,7 @@ object AulaApi {
             isMuted = t.bool("muted") ?: false,
             subscriptionId = t.int("subscriptionId"),
             folderId = t.int("folderId"),
+            latestMessageId = latest.str("id"),
         )
     }
 
@@ -718,7 +719,20 @@ object AulaApi {
                 if (gone) emptyList() else m.objs("attachments").map(::attachment), deleted = gone)
         }
         return ThreadPage(d.str("subject") ?: "", msgs, d.bool("moreMessagesExist") ?: false,
-            d.obj("mailBoxOwner").str("mailBoxOwnerType") == "institutionProfile", real.firstOrNull()?.str("id"))
+            (d.obj("mailBoxOwner").str("mailBoxOwnerType") ?: "institutionProfile").equals("institutionProfile", true),
+            real.firstOrNull()?.str("id"), d.objs("messages").firstOrNull()?.str("id"))
+    }
+
+    /** Marks a thread read and checks that Aula agrees: tries the thread's newest entry, the newest
+     *  message, then the newest entry of the page, until Aula's thread list says read. */
+    suspend fun markThreadRead(threadId: String, summary: ThreadSummary?, page: ThreadPage): Boolean {
+        val ids = listOfNotNull(summary?.latestMessageId, page.readMarkerId, page.newestAnyId).distinct()
+        for (id in ids) {
+            if (runCatching { markRead(threadId, id) }.isFailure) continue
+            val now = runCatching { threads(0, summary?.folderId).first }.getOrNull()?.firstOrNull { it.id == threadId } ?: return true
+            if (now.isRead) return true
+        }
+        return false
     }
 
     private fun idValue(id: String): JsonPrimitive = id.toLongOrNull()?.let { JsonPrimitive(it) } ?: JsonPrimitive(id)
