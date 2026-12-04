@@ -26,4 +26,33 @@ class KeywordReaderTest {
     @Test fun ignoresPlainNews() {
         assertTrue(KeywordReader.read("I dag har vi bagt boller. Børnene hyggede sig i sandkassen.", friday).isEmpty())
     }
+
+    @Test fun requests() {
+        listOf("Husk gummistøvler på mandag", "Medbring madpakke fredag", "I skal huske at tilmelde jeres barn senest 20/11",
+            "Børnene skal have regntøj med i morgen", "Tilmelding til julefrokost senest fredag",
+            "Svar gerne på invitationen inden torsdag", "Vi beder jer udfylde skemaet", "Forældre bedes hente kl. 14 på fredag",
+            "Vuggestuen holder lukket fredag 23/12", "Så husk navn i tøjet!", "Vi har brug for at I medbringer skiftetøj",
+        ).forEach { assertTrue(it, KeywordReader.isRequest(it)) }
+    }
+
+    @Test fun notRequests() {
+        listOf("I dag har vi bagt boller", "Børnene havde en dejlig dag i skoven", "Vi skal på tur til zoo på fredag",
+            "Tak for en dejlig uge", "Kan I huske at give besked?", "Hvis I har spørgsmål, så skriv endelig",
+            "Vi holder lukket i weekenden som altid", "Vi har lavet pandekager og hygget", "Rigtig god weekend til jer alle",
+            "Der er forældremøde i næste uge", "Børnene skal i skoven på tirsdag", "Vi har talt om farver og former",
+        ).forEach { assertTrue(it, !KeywordReader.isRequest(it)) }
+    }
+
+    @Test fun splitKeepsDatesAndTimes() {
+        assertEquals(listOf("Hej alle.", "Husk tilmelding senest d. 20. november kl. 12 i hallen.", "Tak!"),
+            KeywordReader.sentences("Hej alle. Husk tilmelding senest d. 20. november kl. 12 i hallen. Tak!"))
+    }
+
+    @Test fun newsletterGivesOnlyTheRealTask() {
+        val text = "Kære forældre. Sikke en uge! Vi har været i skoven og lavet bål. Børnene var så seje.\n" +
+            "Næste uge skal vi bage julesmåkager. Husk at tilmelde jer julefesten senest fredag.\nGod weekend!"
+        val found = KeywordReader.read(text, friday)
+        assertEquals(1, found.size)
+        assertEquals("Tilmelde jer julefesten senest fredag", found.first().title)
+    }
 }
