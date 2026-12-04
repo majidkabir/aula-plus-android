@@ -272,7 +272,7 @@ fun PostsScreen() {
     var filter by remember { mutableStateOf(PostFilter.ALL) }
     val source = Repo.posts(filter)
     LaunchedEffect(filter) { source.load(if (filter == PostFilter.ALL) 300 else 120) }
-    val posts = (source.value ?: emptyList()).filter { search.isBlank() || listOf(it.title, it.author, Html.plain(it.html)).any { s -> s.contains(search, true) } }
+    val posts = (source.value ?: emptyList()).filter { filter != PostFilter.UNREAD || it.id !in Repo.readPostIds }.filter { search.isBlank() || listOf(it.title, it.author, Html.plain(it.html)).any { s -> s.contains(search, true) } }
     AulaScreen(title = L.t("Opslag"), onBack = { nav.back() }, large = true, refreshing = source.isLoading, onRefresh = { source.refresh() }) {
         item { SearchField(search, L.t("Søg i opslag")) { search = it } }
         item {
@@ -300,6 +300,7 @@ fun PostDetailScreen(id: Int) {
     var posting by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(id) {
+        launch { Repo.markRead(id) }
         if (post == null) post = runCatching { AulaApi.post(id) }.getOrNull()
         comments = runCatching { AulaApi.comments(id) }.getOrDefault(emptyList())
     }
