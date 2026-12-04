@@ -171,6 +171,20 @@ object Repo {
     )
         private set
 
+    /** Marks every listed post as read (the "Ulæste" tab's "Marker alle som læst"). */
+    suspend fun markAllRead(postIds: Set<Int>) {
+        readPostIds = (readPostIds + postIds).sortedDescending().take(3000).toSet()
+        if (com.majidkabir.aulaplus.AulaApp.isReady) com.majidkabir.aulaplus.AulaApp.prefs.edit()
+            .putString("readPostIds", readPostIds.joinToString(",")).apply()
+        if (Demo.isOn) return
+        val list = notifications.value.orEmpty().filter { it.postId in postIds }
+        if (list.isEmpty()) return
+        runCatching {
+            val owners = runCatching { AulaApi.bootstrap().guardianProfileIds }.getOrDefault(emptyList())
+            AulaApi.deleteNotifications(list, owners)
+        }.onSuccess { notifications.mutate { l -> l.filterNot { it.postId in postIds } } }
+    }
+
     /** Marks a post as read: here, and on Aula (opens it there like aula.dk, and clears its notifications). */
     suspend fun markRead(postId: Int) {
         if (postId !in readPostIds) {

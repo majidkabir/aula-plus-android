@@ -2,6 +2,7 @@ package com.majidkabir.aulaplus.core
 
 /** Persian (فارسی) for every Danish key in [L]; same texts as the iOS String Catalog. */
 internal val faStrings: Map<String, String> = mapOf(
+    "Marker alle som læst" to "علامت‌گذاری همه به‌عنوان خوانده‌شده",
     "Lås med fingeraftryk" to "قفل با اثر انگشت",
     "Fysisk placering" to "حضور فیزیکی",
     "Aula sendte ingen login-kode tilbage." to "Aula کد ورود را برنگرداند.",
