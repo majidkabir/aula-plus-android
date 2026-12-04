@@ -154,6 +154,8 @@ object FaceIndex {
         val schema: Int = 0,
         /** Photo id → child id → matched face (left, top, width, height as fractions). */
         val boxes: Map<Int, Map<Int, List<Float>>> = emptyMap(),
+        /** Child id → photos the user said are them ("Ja, det er Emma"). */
+        val confirmed: Map<Int, Set<Int>> = emptyMap(),
     )
 
     private val json = Json { ignoreUnknownKeys = true; allowSpecialFloatingPointValues = true }
@@ -194,12 +196,16 @@ object FaceIndex {
 
     /** Found by face (not tagged by staff), and not rejected by the user. */
     fun isFaceMatch(m: Media, childId: Int): Boolean {
-        if (!isEnabled || m.isTagged(childId) || store.rejected[childId]?.contains(m.id) == true) return false
+        if (!isEnabled || m.isTagged(childId) || isConfirmed(m, childId) || store.rejected[childId]?.contains(m.id) == true) return false
         return (store.scores[m.id]?.get(childId) ?: 0f) >= THRESHOLD
     }
 
-    /** Tagged, or found by face. */
-    fun shows(m: Media, childId: Int) = m.isTagged(childId) || isFaceMatch(m, childId)
+    /** The user said "Ja, det er Emma" (kept on the phone; tagged in Aula too where Aula allows it). */
+    fun isConfirmed(m: Media, childId: Int): Boolean =
+        isEnabled && !m.isTagged(childId) && store.confirmed[childId]?.contains(m.id) == true
+
+    /** Tagged, confirmed, or found by face. */
+    fun shows(m: Media, childId: Int) = m.isTagged(childId) || isConfirmed(m, childId) || isFaceMatch(m, childId)
 
     /**
      * Photos found earlier were stored before Aula+ knew their dates (and their links expire):
@@ -215,7 +221,7 @@ object FaceIndex {
     }
 
     fun found(childId: Int): List<Media> =
-        if (!isEnabled) emptyList() else store.found[childId].orEmpty().filter { isFaceMatch(it, childId) }
+        if (!isEnabled) emptyList() else store.found[childId].orEmpty().filter { isFaceMatch(it, childId) || isConfirmed(it, childId) }
 
     /** Reference faces from photos the child is tagged in (one face only, so it's surely them). */
     suspend fun learn(childId: Int, tagged: List<Media>) {
@@ -284,7 +290,15 @@ object FaceIndex {
 
     /** "Ja, det er Emma": learns the matched face (or the biggest face when nothing was matched). */
     suspend fun confirm(m: Media, childId: Int): Boolean {
+        // Remember the answer first: the question goes away and the photo stays in the child's album.
         val target = faceBox(m, childId)
+        store = store.copy(
+            confirmed = store.confirmed + (childId to store.confirmed[childId].orEmpty() + m.id),
+            rejected = store.rejected + (childId to store.rejected[childId].orEmpty() - m.id),
+            found = if (store.found[childId].orEmpty().any { it.id == m.id }) store.found
+                else store.found + (childId to store.found[childId].orEmpty() + m),
+        )
+        save()
         val faces = image(m)?.let { FaceEngine.faces(it) } ?: return false
         fun overlap(a: List<Float>, b: List<Float>): Float {
             val w = minOf(a[0] + a[2], b[0] + b[2]) - maxOf(a[0], b[0])
@@ -304,7 +318,8 @@ object FaceIndex {
 
     /** "Ikke Emma". */
     fun reject(m: Media, childId: Int) {
-        store = store.copy(rejected = store.rejected + (childId to store.rejected[childId].orEmpty() + m.id))
+        store = store.copy(rejected = store.rejected + (childId to store.rejected[childId].orEmpty() + m.id),
+            confirmed = store.confirmed + (childId to store.confirmed[childId].orEmpty() - m.id))
         save()
     }
 
