@@ -1114,21 +1114,29 @@ object AulaApi {
     }
 
     /** Birthdays of children at the given institutions in the next [days] days (this year's date, ISO). */
-    suspend fun birthdays(institutionCodes: List<String>, days: Long = 14): List<Birthday> {
-        if (institutionCodes.isEmpty()) return emptyList()
+    /** Asked one calendar month at a time: Aula matches birthdays on day and month, so a range that
+     *  crosses New Year (or is very long) comes back with only the first days. */
+    suspend fun birthdays(institutionCodes: List<String>, days: Long = 14): List<Birthday> = kotlinx.coroutines.coroutineScope {
+        if (institutionCodes.isEmpty()) return@coroutineScope emptyList()
         val start = java.time.LocalDate.now()
         val end = start.plusDays(days)
-        return call("calendar.getBirthdayEventsForInstitutions",
-            listOf("start" to "${start}T00:00:00.0000Z", "end" to "${end}T23:59:59.0000Z") + institutionCodes.map { "instCodes[]" to it })
-            .objects().mapNotNull { b ->
-                val id = b.int("institutionProfileId") ?: return@mapNotNull null
-                // Aula returns the birth date (midnight UTC); show the coming birthday.
-                val born = b.str("birthday")?.take(10)?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() } ?: return@mapNotNull null
-                var next = runCatching { born.withYear(start.year) }.getOrNull() ?: return@mapNotNull null
-                if (next.isBefore(start)) next = next.plusYears(1)
-                if (next.isAfter(end)) return@mapNotNull null
-                Birthday(id, b.str("name") ?: "", next.toString(), b.str("mainGroupName")?.takeIf { it.isNotBlank() }, b.str("institutionCode"))
-            }.distinctBy { it.id }.sortedBy { it.date }
+        val ranges = generateSequence(start) { it.withDayOfMonth(1).plusMonths(1) }.takeWhile { !it.isAfter(end) }
+            .map { from -> from to minOf(from.withDayOfMonth(from.lengthOfMonth()), end) }.toList()
+        ranges.map { (a, b) ->
+            async {
+                call("calendar.getBirthdayEventsForInstitutions",
+                    listOf("start" to "${a}T00:00:00.0000Z", "end" to "${b}T23:59:59.0000Z") + institutionCodes.map { "instCodes[]" to it })
+                    .objects()
+            }
+        }.awaitAll().flatten().mapNotNull { b ->
+            val id = b.int("institutionProfileId") ?: return@mapNotNull null
+            // Aula returns the birth date (midnight UTC); show the coming birthday.
+            val born = b.str("birthday")?.take(10)?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() } ?: return@mapNotNull null
+            var next = runCatching { born.withYear(start.year) }.getOrElse { born.plusDays(1).withYear(start.year) }
+            if (next.isBefore(start)) next = runCatching { born.withYear(start.year + 1) }.getOrElse { next.plusYears(1) }
+            if (next.isAfter(end)) return@mapNotNull null
+            Birthday(id, b.str("name") ?: "", next.toString(), b.str("mainGroupName")?.takeIf { it.isNotBlank() }, b.str("institutionCode"))
+        }.distinctBy { it.id }.sortedBy { it.date }
     }
 
     suspend fun post(id: Int): Post? {
