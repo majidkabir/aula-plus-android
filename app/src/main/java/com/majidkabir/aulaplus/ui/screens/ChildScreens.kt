@@ -95,6 +95,8 @@ fun ChildPresenceScreen(childId: Int) {
     var confirmSick by remember { mutableStateOf(false) }
     var showVacation by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<DayPlan?>(null) }
+    var editingOneDay by remember { mutableStateOf(false) }
+    val ctx = LocalContext.current
     var message by remember { mutableStateOf<String?>(null) }
     val presence = Repo.presence.value?.firstOrNull { it.childId == childId }
     val isSick = presence?.presenceStatus == PresenceStatus.SICK
@@ -137,6 +139,7 @@ fun ChildPresenceScreen(childId: Int) {
                     if (i > 0 || week.any { it.plan != null }) HorizontalDivider()
                     Row(
                         Modifier.fillMaxWidth().clickable(enabled = canEdit) {
+                            editingOneDay = false
                             editing = p ?: DayPlan(null, childId, w.next.toString(), null, null, PickupKind.PICKED_UP_BY.code)
                         }.padding(horizontal = 8.dp, vertical = 10.dp).semantics(mergeDescendants = true) {},
                         verticalAlignment = Alignment.CenterVertically,
@@ -167,6 +170,50 @@ fun ChildPresenceScreen(childId: Int) {
                  else L.t("Tiderne gælder den ugedag i alle uger."), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
         }
+        // Times for one date only; the fixed week stays as it is.
+        item { SectionTitle(L.t("Kun én dag")) }
+        item {
+            val today = AulaDate.today()
+            val all = plans.value.orEmpty()
+            val oneOffs = all.filter { !it.repeats && !it.isOnVacation && it.childId == childId && !LocalDate.parse(it.date).isBefore(today) }
+                .sortedBy { it.date }
+            val canEdit = permissions?.canEditPickup != false
+            Column(Modifier.card(8.dp)) {
+                oneOffs.forEach { p ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable(enabled = canEdit) { editingOneDay = true; editing = p }
+                            .padding(horizontal = 8.dp, vertical = 10.dp).semantics(mergeDescendants = true) {},
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val d = LocalDate.parse(p.date)
+                        Text("${AulaDate.weekdayShort(d)} ${AulaDate.dayMonthShort(d)}", style = MaterialTheme.typography.titleSmall,
+                            modifier = Modifier.width(110.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("${p.entry ?: "–"} – ${p.exit ?: "–"}", style = MaterialTheme.typography.bodyLarge)
+                            (p.exitWith ?: PickupKind.of(p.kind)?.label)?.let {
+                                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                            }
+                        }
+                        if (canEdit) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.outline)
+                    }
+                    HorizontalDivider()
+                }
+                TextButton(enabled = canEdit, onClick = {
+                    pickDate(ctx, today, today) { day ->
+                        // Start from what that date has now: its own times, else the fixed week's times.
+                        val own = all.firstOrNull { !it.repeats && !it.isOnVacation && it.date == day.toString() }
+                        val weekly = all.lastOrNull { it.repeats && !it.isOnVacation && LocalDate.parse(it.date).dayOfWeek == day.dayOfWeek }
+                        editingOneDay = true
+                        editing = own ?: DayPlan(null, childId, day.toString(), weekly?.entry, weekly?.exit,
+                            weekly?.kind ?: PickupKind.PICKED_UP_BY.code, weekly?.exitWith)
+                    }
+                }) { Text(L.t("Ret en enkelt dag")) }
+            }
+        }
+        item {
+            Text(L.t("Ændrer kun den valgte dato. Den faste uge er uændret."), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
+        }
         item { PickupPeopleCard(child) }
         item { OpeningHoursCard(listOfNotNull(child.institutionCode)) }
     }
@@ -191,7 +238,7 @@ fun ChildPresenceScreen(childId: Int) {
         if (saved) { message = L.t("Ferie/fri er meldt."); scope.launch { Repo.presence.refresh() } }
     }
     editing?.let { p ->
-        DayPlanDialog(p, childId) { saved ->
+        DayPlanDialog(p, childId, editingOneDay) { saved ->
             editing = null
             if (saved) { message = L.t("Tider gemt."); scope.launch { plans.refresh() } }
         }
@@ -223,7 +270,7 @@ fun pickDate(ctx: android.content.Context, current: LocalDate, min: LocalDate, o
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun DayPlanDialog(plan: DayPlan, childId: Int, done: (Boolean) -> Unit) {
+fun DayPlanDialog(plan: DayPlan, childId: Int, oneDay: Boolean = false, done: (Boolean) -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var entry by remember { mutableStateOf(plan.entry ?: "08:00") }
@@ -240,7 +287,7 @@ fun DayPlanDialog(plan: DayPlan, childId: Int, done: (Boolean) -> Unit) {
     LaunchedEffect(childId) { names = runCatching { AulaApi.pickupNames(childId) }.getOrDefault(emptyList()) }
     AlertDialog(
         onDismissRequest = { done(false) },
-        title = { Text(L.t("Hver %s", weekday)) },
+        title = { Text(if (oneDay) AulaDate.weekdayDayMonth(day) else L.t("Hver %s", weekday)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -258,9 +305,9 @@ fun DayPlanDialog(plan: DayPlan, childId: Int, done: (Boolean) -> Unit) {
                     OutlinedTextField(who, { who = it }, label = { Text(L.t("Navn (fx Mor)")) }, singleLine = true)
                 }
                 OutlinedTextField(comment, { comment = it }, label = { Text(L.t("Bemærkning")) })
-                Text(L.t("Gælder hver %s fra %s.", weekday, from), style = MaterialTheme.typography.bodySmall,
+                Text(if (oneDay) L.t("Gælder kun %s. Den faste uge er uændret.", from) else L.t("Gælder hver %s fra %s.", weekday, from), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (plan.repeats && plan.templateId != null) TextButton(enabled = !saving, onClick = {
+                if (!oneDay && plan.repeats && plan.templateId != null) TextButton(enabled = !saving, onClick = {
                     scope.launch {
                         saving = true
                         runCatching { AulaApi.deleteRepeatingPlan(plan.templateId, plan.date) }
@@ -277,7 +324,7 @@ fun DayPlanDialog(plan: DayPlan, childId: Int, done: (Boolean) -> Unit) {
                 if (exit <= entry) { error = L.t("Hentetid skal være efter afleveringstid."); return@TextButton }
                 scope.launch {
                     saving = true
-                    runCatching { AulaApi.savePlan(plan.copy(entry = entry, exit = exit, kind = kind.code, exitWith = who, comment = comment)) }
+                    runCatching { AulaApi.savePlan(plan.copy(entry = entry, exit = exit, kind = kind.code, exitWith = who, comment = comment), oneDay) }
                         .onSuccess { done(true) }.onFailure { error = L.t("Ikke gemt: %s", it.message ?: "") }
                     saving = false
                 }
