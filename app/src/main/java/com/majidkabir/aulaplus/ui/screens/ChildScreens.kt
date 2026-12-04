@@ -56,6 +56,7 @@ import com.majidkabir.aulaplus.core.L
 import com.majidkabir.aulaplus.data.AppState
 import com.majidkabir.aulaplus.data.AulaApi
 import com.majidkabir.aulaplus.data.DayPlan
+import com.majidkabir.aulaplus.data.WeekdayPlan
 import com.majidkabir.aulaplus.data.PickupKind
 import com.majidkabir.aulaplus.data.PresencePermissions
 import com.majidkabir.aulaplus.data.PresenceStatus

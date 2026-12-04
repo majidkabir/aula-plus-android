@@ -327,6 +327,19 @@ enum class PickupKind(val code: Int) {
 }
 
 @Serializable
+data class DayPlan(
+    val templateId: Int? = null,
+    val childId: Int,
+    val date: String, // yyyy-MM-dd
+    val entry: String? = null,
+    val exit: String? = null,
+    val kind: Int? = null,
+    val exitWith: String? = null,
+    val comment: String? = null,
+    val isOnVacation: Boolean = false,
+    val repeats: Boolean = false,
+)
+
 /** One weekday of the fixed week: its times (Aula's weekly template), the next date, and a one-off day coming up. */
 data class WeekdayPlan(val next: LocalDate, val plan: DayPlan?, val exception: DayPlan?) {
     companion object {
@@ -350,19 +363,6 @@ data class WeekdayPlan(val next: LocalDate, val plan: DayPlan?, val exception: D
         }
     }
 }
-
-data class DayPlan(
-    val templateId: Int? = null,
-    val childId: Int,
-    val date: String, // yyyy-MM-dd
-    val entry: String? = null,
-    val exit: String? = null,
-    val kind: Int? = null,
-    val exitWith: String? = null,
-    val comment: String? = null,
-    val isOnVacation: Boolean = false,
-    val repeats: Boolean = false,
-)
 
 @Serializable
 data class PresencePermissions(
