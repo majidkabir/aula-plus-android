@@ -336,9 +336,9 @@ fun ThreadScreen(id: String) {
         page.load(if (unread) 0 else 300)
         val p = page.value
         if (unread && p != null && p.isOwnMailbox) {
-            (p.readMarkerId ?: p.messages.firstOrNull()?.id)?.let { newest ->
-                runCatching { AulaApi.markRead(id, newest) }.onSuccess { Repo.markRead(id) }
-            }
+            // Read here either way; Aula's own flag is checked and retried inside.
+            Repo.markRead(id)
+            if (!com.majidkabir.aulaplus.data.Demo.isOn) AulaApi.markThreadRead(id, summary, p)
         }
     }
     val messages = ((page.value?.messages ?: emptyList()) + older).distinctBy { it.id }.reversed()
