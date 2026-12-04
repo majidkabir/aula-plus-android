@@ -182,6 +182,15 @@ object Repo {
 
     // endregion
 
+    /** This week and next, so every weekday of the fixed week has an upcoming date. */
+    fun fixedWeekPlans(childId: Int): Loadable<List<DayPlan>> {
+        val start = AulaDate.weekStart(AulaDate.today())
+        val key = "plans-$childId-fixed-${AulaDate.today()}"
+        return dayPlans.getOrPut(key) {
+            Loadable(key, ListSerializer(DayPlan.serializer())) { AulaApi.dayPlans(listOf(childId), start, start.plusDays(13)) }
+        }
+    }
+
     fun dayPlans(childId: Int, date: LocalDate): Loadable<List<DayPlan>> {
         val start = AulaDate.weekStart(date)
         val key = "plans-$childId-${AulaDate.weekKey(start)}"

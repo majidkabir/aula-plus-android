@@ -89,8 +89,7 @@ fun ChildPresenceScreen(childId: Int) {
     val scope = rememberCoroutineScope()
     val child = AppState.child(childId) ?: return
     val color = childColor(childId)
-    var weekDate by remember { mutableStateOf(AulaDate.today()) }
-    val plans = Repo.dayPlans(childId, weekDate)
+    val plans = Repo.fixedWeekPlans(childId)
     var permissions by remember { mutableStateOf<PresencePermissions?>(null) }
     var confirmSick by remember { mutableStateOf(false) }
     var showVacation by remember { mutableStateOf(false) }
@@ -98,9 +97,9 @@ fun ChildPresenceScreen(childId: Int) {
     var message by remember { mutableStateOf<String?>(null) }
     val presence = Repo.presence.value?.firstOrNull { it.childId == childId }
     val isSick = presence?.presenceStatus == PresenceStatus.SICK
-    LaunchedEffect(AulaDate.weekKey(weekDate)) { plans.refresh() }
+    LaunchedEffect(plans) { plans.refresh() }
     LaunchedEffect(childId) { permissions = runCatching { AulaApi.presencePermissions(listOf(childId)).firstOrNull() }.getOrNull() }
-    val days = (0L until 5L).map { AulaDate.weekStart(weekDate).plusDays(it) }
+    val week = WeekdayPlan.week(plans.value.orEmpty(), childId, AulaDate.today())
 
     AulaScreen(title = child.firstName, onBack = { nav.back() }, refreshing = plans.isLoading, onRefresh = { plans.refresh() }) {
         item {
@@ -126,39 +125,35 @@ fun ChildPresenceScreen(childId: Int) {
                 }
             }
         }
-        item { SectionTitle(L.t("Afleveres og hentes")) }
+        item { SectionTitle(L.t("Afleveres og hentes – hver uge")) }
         item {
             Column(Modifier.card(8.dp)) {
-                WeekSwitcher(weekDate, { weekDate = it })
-                plans.value?.takeIf { it.isNotEmpty() }?.let { WeekPlanChart(it, days, color, Modifier.padding(horizontal = 8.dp, vertical = 8.dp)) }
-                days.forEachIndexed { i, d ->
-                    val p = plans.value?.firstOrNull { it.date == d.toString() }
-                    val past = d.isBefore(AulaDate.today())
-                    val canEdit = permissions?.canEditPickup != false && !past
-                    HorizontalDivider()
+                if (week.any { it.plan != null }) WeekPlanChart(week.mapNotNull { it.plan }, week.map { it.next }, color,
+                    Modifier.padding(horizontal = 8.dp, vertical = 8.dp))
+                week.forEachIndexed { i, w ->
+                    val p = w.plan
+                    val canEdit = permissions?.canEditPickup != false
+                    if (i > 0 || week.any { it.plan != null }) HorizontalDivider()
                     Row(
                         Modifier.fillMaxWidth().clickable(enabled = canEdit) {
-                            editing = p ?: DayPlan(null, childId, d.toString(), null, null, PickupKind.PICKED_UP_BY.code)
+                            editing = p ?: DayPlan(null, childId, w.next.toString(), null, null, PickupKind.PICKED_UP_BY.code)
                         }.padding(horizontal = 8.dp, vertical = 10.dp).semantics(mergeDescendants = true) {},
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        val alpha = if (past) 0.55f else 1f
-                        Column(Modifier.width(110.dp)) {
-                            Text(AulaDate.weekdayDayMonth(d).substringBefore(' '), style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha))
-                            Text(AulaDate.dayMonthShort(d), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
+                        Text(AulaDate.weekdayDayMonth(w.next).substringBefore(' '), style = MaterialTheme.typography.titleSmall,
+                            modifier = Modifier.width(110.dp))
                         Column(Modifier.weight(1f)) {
-                            when {
-                                p == null -> Text(L.t("Ingen tider"), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                p.isOnVacation -> Text(L.t("Ferie/fri"), color = Color(0xFFFF9500))
-                                else -> {
-                                    Text("${p.entry ?: "–"} – ${p.exit ?: "–"}", style = MaterialTheme.typography.bodyLarge,
-                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha))
-                                    (p.exitWith ?: PickupKind.of(p.kind)?.label)?.let {
-                                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                                    }
+                            if (p == null) Text(L.t("Ingen tider"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            else {
+                                Text("${p.entry ?: "–"} – ${p.exit ?: "–"}", style = MaterialTheme.typography.bodyLarge)
+                                (p.exitWith ?: PickupKind.of(p.kind)?.label)?.let {
+                                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                                 }
+                            }
+                            w.exception?.let { e ->
+                                val day = AulaDate.dayMonthShort(LocalDate.parse(e.date))
+                                Text(if (e.isOnVacation) L.t("Ferie/fri %s", day) else L.t("Kun %s: %s–%s", day, e.entry ?: "–", e.exit ?: "–"),
+                                    style = MaterialTheme.typography.bodySmall, color = Color(0xFFFF9500))
                             }
                         }
                         if (canEdit) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.outline)
@@ -166,9 +161,10 @@ fun ChildPresenceScreen(childId: Int) {
                 }
             }
         }
-        if (permissions?.canEditPickup == false) item {
-            Text(L.t("Institutionen tillader ikke at forældre ændrer tider her."), style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        item {
+            Text(if (permissions?.canEditPickup == false) L.t("Institutionen tillader ikke at forældre ændrer tider her.")
+                 else L.t("Tiderne gælder den ugedag i alle uger."), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
         }
         item { PickupPeopleCard(child) }
         item { OpeningHoursCard(listOfNotNull(child.institutionCode)) }
@@ -237,11 +233,13 @@ fun DayPlanDialog(plan: DayPlan, childId: Int, done: (Boolean) -> Unit) {
     var names by remember { mutableStateOf<List<String>>(emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
-    var weekly by remember { mutableStateOf(false) }
+    val day = LocalDate.parse(plan.date)
+    val weekday = AulaDate.weekdayDayMonth(day).substringBefore(' ').lowercase()
+    val from = AulaDate.dayMonthShort(day)
     LaunchedEffect(childId) { names = runCatching { AulaApi.pickupNames(childId) }.getOrDefault(emptyList()) }
     AlertDialog(
         onDismissRequest = { done(false) },
-        title = { Text(AulaDate.weekdayDayMonth(LocalDate.parse(plan.date))) },
+        title = { Text(L.t("Hver %s", weekday)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -259,16 +257,8 @@ fun DayPlanDialog(plan: DayPlan, childId: Int, done: (Boolean) -> Unit) {
                     OutlinedTextField(who, { who = it }, label = { Text(L.t("Navn (fx Mor)")) }, singleLine = true)
                 }
                 OutlinedTextField(comment, { comment = it }, label = { Text(L.t("Bemærkning")) })
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (plan.repeats) L.t("Ret den faste ugeplan") else L.t("Gentag hver uge"), Modifier.weight(1f))
-                    androidx.compose.material3.Switch(weekly, { weekly = it })
-                }
-                Text(when {
-                    plan.repeats && weekly -> L.t("Ændringen gælder denne dag og alle de kommende uger.")
-                    plan.repeats -> L.t("Dagen følger en fast ugeplan. Ændringen gælder kun denne dag.")
-                    weekly -> L.t("Samme tider hver uge fra denne dag.")
-                    else -> L.t("Gælder kun denne dag.")
-                }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(L.t("Gælder hver %s fra %s.", weekday, from), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (plan.repeats && plan.templateId != null) TextButton(enabled = !saving, onClick = {
                     scope.launch {
                         saving = true
@@ -276,7 +266,7 @@ fun DayPlanDialog(plan: DayPlan, childId: Int, done: (Boolean) -> Unit) {
                             .onSuccess { done(true) }.onFailure { error = L.t("Ikke ændret: %s", it.message ?: "") }
                         saving = false
                     }
-                }) { Text(L.t("Stop den faste plan fra denne dag"), color = Color(0xFFFF3B30)) }
+                }) { Text(L.t("Fjern tiderne for %s", weekday), color = Color(0xFFFF3B30)) }
                 error?.let { Text(it, color = Color(0xFFFF3B30)) }
             }
         },
@@ -286,7 +276,7 @@ fun DayPlanDialog(plan: DayPlan, childId: Int, done: (Boolean) -> Unit) {
                 if (exit <= entry) { error = L.t("Hentetid skal være efter afleveringstid."); return@TextButton }
                 scope.launch {
                     saving = true
-                    runCatching { AulaApi.savePlan(plan.copy(entry = entry, exit = exit, kind = kind.code, exitWith = who, comment = comment), weekly) }
+                    runCatching { AulaApi.savePlan(plan.copy(entry = entry, exit = exit, kind = kind.code, exitWith = who, comment = comment)) }
                         .onSuccess { done(true) }.onFailure { error = L.t("Ikke gemt: %s", it.message ?: "") }
                     saving = false
                 }
