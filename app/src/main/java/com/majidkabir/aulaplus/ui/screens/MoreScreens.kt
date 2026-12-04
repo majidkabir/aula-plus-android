@@ -282,6 +282,13 @@ fun PostsScreen() {
             }
         }
         item { StaleBanner(source.error, source.savedAt) }
+        if (filter == PostFilter.UNREAD && posts.isNotEmpty()) item {
+            val ids = posts.map { it.id }.toSet()
+            val scope = rememberCoroutineScope()
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = { scope.launch { Repo.markAllRead(ids) } }) { Text(L.t("Marker alle som læst")) }
+            }
+        }
         if (posts.isEmpty()) item {
             if (source.isLoading) Loading()
             else if (filter == PostFilter.SAVED) EmptyState(L.t("Ingen gemte opslag"), Icons.Filled.BookmarkBorder)

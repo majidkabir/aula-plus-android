@@ -235,6 +235,7 @@ object L {
         "Diasshow" to "Slideshow",
         "Billede %d af %d" to "Photo %d of %d",
         "Oversæt" to "Translate",
+        "Marker alle som læst" to "Mark all as read",
         "Oversæt til" to "Translate into",
         "Viser teksten oversat" to "Shows the translated text",
         "Vis original" to "Show original",
