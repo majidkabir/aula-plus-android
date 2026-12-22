@@ -82,7 +82,8 @@ fun FoodPhotoBox(dish: String, modifier: Modifier = Modifier, showCredit: Boolea
     val photo = loaded.takeUnless { hidden }
     Box(
         modifier.background(brand.copy(alpha = 0.12f))
-            .combinedClickable(onClick = {}, onLongClick = { if (photo != null) menuOpen = true }),
+            // Only on the big photo: small ones sit inside rows that open the menu.
+            .then(if (showCredit) Modifier.combinedClickable(onClick = {}, onLongClick = { if (photo != null) menuOpen = true }) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
         DropdownMenu(menuOpen, { menuOpen = false }) {
