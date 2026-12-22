@@ -119,6 +119,7 @@ fun MainNav(startRoute: String = AppState.tab.route) {
             composable("consents") { ConsentsScreen() }
             composable("presence") { PresenceHubScreen() }
             composable("birthdays") { BirthdaysScreen() }
+            composable("menu") { MenuPlanScreen() }
             composable("contact/{key}") { ContactDetailScreen(it.arguments?.getString("key") ?: "") }
             composable("autoreply") { AutoReplyScreen() }
             composable("aula-notifications") { AulaNotificationSettingsScreen() }

@@ -2,6 +2,7 @@
 
 package com.majidkabir.aulaplus.ui.screens
 
+import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Translate
 import com.majidkabir.aulaplus.ui.components.TranslateBlock
 import com.majidkabir.aulaplus.ui.components.MeAvatar
@@ -196,6 +197,7 @@ fun MoreScreen() {
                 MenuRow(L.t("Galleri"), { IconTile(Icons.Filled.PhotoLibrary, Color(0xFFFF2D55)) }, Repo.newGalleryCount) { nav.open("gallery") }
                 MenuRow(L.t("Vigtige datoer"), { IconTile(Icons.Filled.Star, Color(0xFFFFCC00)) }) { nav.open("dates") }
                 MenuRow(L.t("Fødselsdage"), { IconTile(Icons.Filled.Cake, Color(0xFFFF2D55)) }) { nav.open("birthdays") }
+                MenuRow(L.t("Madplan"), { IconTile(Icons.Filled.Restaurant, Color(0xFFFF9500)) }) { nav.open("menu") }
                 MenuRow(L.t("Dokumenter"), { IconTile(Icons.Filled.Description, Color(0xFF007AFF)) }) { nav.open("documents") }
                 MenuRow(L.t("Kontakter"), { IconTile(Icons.Filled.People, Color(0xFF34C759)) }) { nav.open("contacts") }
                 MenuRow(L.t("Grupper"), { IconTile(Icons.Filled.Groups, Color(0xFF32ADE6)) }) { nav.open("groups") }
@@ -330,6 +332,7 @@ fun PostDetailScreen(id: Int) {
         val p = post
         if (p == null) { item { Loading() }; return@AulaScreen }
         item { SourceTasksBanner("p${p.id}") }
+        item { MenuPostBanner(p) }
         item { PostCard(p, false) }
         error?.let { item { Text(it, color = Color(0xFFFF3B30)) } }
         item { SectionTitle(L.t("Kommentarer (%d)", comments.size), Icons.AutoMirrored.Filled.Chat) }

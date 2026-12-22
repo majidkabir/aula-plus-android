@@ -55,6 +55,7 @@ object AppState {
         DiskCache.clear()
         AulaApi.clearDownloads()
         Repo.reset()
+        MenuStore.didLogOut()
         selectedChildId = null
         WidgetWriter.clear()
         phase = Phase.LOGGED_OUT

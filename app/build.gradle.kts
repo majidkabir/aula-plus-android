@@ -67,6 +67,7 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.mlkit.face)
     implementation(libs.mlkit.translate)
+    implementation(libs.pdfbox.android)
     implementation(libs.mlkit.langid)
     implementation(libs.tflite)
     debugImplementation(libs.compose.ui.tooling)
