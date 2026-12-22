@@ -238,7 +238,7 @@ object FoodPhotos {
         if (key in hidden) return null
         if (cache.containsKey(key)) return cache[key]
         val english = runCatching { Translator.translate(dish, TranslateTarget.EN) }.getOrDefault("")
-        val dishWords = words(english).filter { it.length >= 4 && it !in stop && it !in skip }
+        val dishWords = words(english).filter { it.length >= 3 && it !in stop && it !in skip }
         val p = queries(english, dish).firstNotNullOfOrNull { search(it, dishWords) }
         cache[key] = p
         if (p != null && AulaApp.isReady) {
