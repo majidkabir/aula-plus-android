@@ -59,7 +59,9 @@ object MenuParser {
 
     data class Parsed(val week: Int?, val days: List<DayMenu>)
 
-    fun parse(text: String): Parsed? {
+    fun parse(raw: String): Parsed? {
+        // PDF text can carry the dash in "Dish - more" as a soft hyphen (invisible); make every dash a plain one.
+        val text = raw.replace(Regex("[\u00AD\u2010-\u2015\u2212]"), "-")
         val lines = text.replace("\r", "\n").split("\n").map { it.trim() }.filter { it.length > 2 }
         val lower = text.lowercase()
         val week = Regex("""(?:menu|madplan|mad)[^\n\d]{0,12}uge\s*(\d{1,2})""").find(lower)?.groupValues?.get(1)?.toIntOrNull()

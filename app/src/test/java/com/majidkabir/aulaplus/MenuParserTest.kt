@@ -30,7 +30,7 @@ class MenuParserTest {
         assertEquals(50, m.week)
         assertEquals("Snemandsnæsesuppe (Gulerodssuppe)", m.days[4].lunch)
         assertEquals("Med græskarkerner, yoghurt og brød", m.days[4].lunchExtra)
-        assertEquals("Rugbrød med genpålæg og frugt", m.days[4].afternoon)
+        assertEquals("Rugbrød med figenpålæg og frugt", m.days[4].afternoon)
     }
 
     @Test fun notAMenu() { assertNull(MenuParser.parse("Referat fra bestyrelsesmødet. Mandag talte vi om budgettet.")) }
