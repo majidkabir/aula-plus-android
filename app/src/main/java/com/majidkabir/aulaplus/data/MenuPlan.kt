@@ -238,7 +238,8 @@ object FoodPhotos {
         if (key in hidden) return null
         if (cache.containsKey(key)) return cache[key]
         val english = runCatching { Translator.translate(dish, TranslateTarget.EN) }.getOrDefault("")
-        val dishWords = words(english).filter { it.length >= 3 && it !in stop && it !in skip }
+        // The words a photo must name; the Danish ones when the translation isn't there (no photo rather than a wrong one).
+        val dishWords = words(english.ifBlank { dish }).filter { it.length >= 3 && it !in stop && it !in skip }
         val p = queries(english, dish).firstNotNullOfOrNull { search(it, dishWords) }
         cache[key] = p
         if (p != null && AulaApp.isReady) {
@@ -248,7 +249,7 @@ object FoodPhotos {
         return p
     }
 
-    private val stop = setOf("and", "a", "an", "the", "of", "in", "on", "side", "with", "og", "i", "med", "til")
+    private val stop = setOf("and", "a", "an", "the", "of", "in", "on", "side", "with", "og", "i", "med", "til", "på", "af", "siden", "hertil")
     private val skip = setOf("sauce", "short", "small", "baked", "fried", "mixed", "fresh", "served", "homemade", "oven", "roasted", "boiled")
 
     private fun words(s: String) = s.lowercase().split(Regex("""[^\p{L}]+""")).filter { it.length > 1 }
@@ -302,7 +303,7 @@ object FoodPhotos {
                 // Only a photo of the same food: the file name must have the dish and, for a dish of several
                 // words, at least two of them. No photo is better than a wrong one.
                 val needed = minOf(2, maxOf(1, dishWords.size))
-                val page = pages.values.map { it.jsonObject }.filter { relevant(title(it), q) && (dishWords.isEmpty() || score(it) >= needed) }
+                val page = pages.values.map { it.jsonObject }.filter { relevant(title(it), q) && score(it) >= needed }
                     .sortedWith(compareByDescending<kotlinx.serialization.json.JsonObject> { score(it) }.thenBy { index(it) })
                     .firstOrNull() ?: return@runCatching null
                 val info = page["imageinfo"]?.jsonArray?.firstOrNull()?.jsonObject ?: return@runCatching null
