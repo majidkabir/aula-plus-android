@@ -227,7 +227,8 @@ object FoodPhotos {
         val key = dish.lowercase()
         if (cache.containsKey(key)) return cache[key]
         val english = runCatching { Translator.translate(dish, TranslateTarget.EN) }.getOrDefault("")
-        val p = queries(english, dish).firstNotNullOfOrNull { search(it) }
+        val dishWords = words(english).filter { it.length >= 4 && it !in stop && it !in skip }
+        val p = queries(english, dish).firstNotNullOfOrNull { search(it, dishWords) }
         cache[key] = p
         if (p != null && AulaApp.isReady) {
             AulaApp.prefs.edit().putString("foodPhotos",
@@ -236,60 +237,69 @@ object FoodPhotos {
         return p
     }
 
-    /** "Short spaghetti with pumpkin sauce" → that, then "spaghetti pumpkin", "short spaghetti", "spaghetti". */
+    private val stop = setOf("and", "a", "an", "the", "of", "in", "on", "side", "with", "og", "i", "med", "til")
+    private val skip = setOf("sauce", "short", "small", "baked", "fried", "mixed", "fresh", "served", "homemade", "oven", "roasted", "boiled")
+
+    private fun words(s: String) = s.lowercase().split(Regex("""[^\p{L}]+""")).filter { it.length > 1 }
+    private fun stem(w: String) = if (w.length >= 6) w.dropLast(2) else w
+
+    /** From the most telling to the widest (same as iOS): "spaghetti pumpkin", "spaghetti", …;
+     *  "chicken curry" for "chicken and celery in coconut curry with rice"; a bracketed plain name first. */
     fun queries(english: String, danish: String): List<String> {
-        fun words(s: String) = s.lowercase().split(Regex("""[^\p{L}]+""")).filter { it.length > 1 }
         val out = mutableListOf<String>()
-        Regex("""\(([^)]*)\)""").find(english)?.let { m -> words(m.groupValues[1]).takeIf { it.isNotEmpty() }?.let { out += it.joinToString(" ") } }
+        Regex("""\(([^)]*)\)""").find(english)?.let { m -> words(m.groupValues[1]).filterNot { it in stop }.takeIf { it.isNotEmpty() }?.let { out += it.joinToString(" ") } }
         val e = words(english.replace(Regex("""\([^)]*\)"""), " "))
-        if (e.isNotEmpty()) {
-            // The dish itself first ("short spaghetti"), then with its main side, then the whole line.
-            val w = e.indexOf("with")
-            if (w > 0) {
-                val before = e.subList(0, w)
-                val after = e.subList(w + 1, e.size).filterNot { it in setOf("and", "a", "the", "of") }
-                out += before.joinToString(" ")
-                after.firstOrNull()?.let { out += (before.takeLast(1) + it).joinToString(" ") }
-                out += before.last()
-            }
-            out += e.take(6).joinToString(" ")
+        val w = e.indexOf("with")
+        val before = if (w > 0) e.subList(0, w) else if (w == 0) emptyList() else e
+        val after = if (w >= 0) e.subList(w + 1, e.size).filterNot { it in stop || it in skip } else emptyList()
+        val core = before.filterNot { it in stop || it in skip }
+        core.firstOrNull()?.let { head ->
+            val tail = core.last()
+            val withSide = after.firstOrNull()?.let { "$head $it" }
+            val headTail = if (head != tail) "$head $tail" else null
+            val coreQ = core.take(4).joinToString(" ")
+            out += (if (core.size >= 3) listOf(coreQ, headTail, withSide, head) else listOf(withSide, coreQ, headTail, head)).filterNotNull()
         }
         val d = words(danish)
         val m = d.indexOf("med")
-        if (m > 0) out += d.subList(0, m).joinToString(" ") else if (d.isNotEmpty()) out += d.take(3).joinToString(" ")
+        if (m > 0) out += d.subList(0, m).joinToString(" ") else if (d.isNotEmpty()) out += d.filterNot { it in stop }.take(3).joinToString(" ")
         return out.filter { it.isNotBlank() }.distinct()
     }
 
-    private val skip = setOf("with", "sauce", "short", "small", "baked", "fried", "mixed", "fresh", "served", "homemade")
-
     /** The file name has the query's first food word, the dish itself ("chili con beans" must not take "Coffee_beans.jpg"). */
     fun relevant(title: String, q: String): Boolean {
-        val head = q.lowercase().split(" ").firstOrNull { it.length >= 4 && it !in skip } ?: return false
-        val stem = if (head.length >= 6) head.dropLast(2) else head   // "spaghettier" ~ "spaghetti"
-        return title.lowercase().contains(stem)
+        val head = words(q).firstOrNull { it.length >= 4 && it !in skip && it !in stop } ?: return false
+        return title.lowercase().contains(stem(head))   // "spaghettier" ~ "spaghetti"
     }
 
-    private suspend fun search(q: String): FoodPhoto? = withContext(Dispatchers.IO) {
-        runCatching {
-            val url = "https://commons.wikimedia.org/w/api.php".toHttpUrl().newBuilder()
-                .addQueryParameter("action", "query").addQueryParameter("format", "json")
-                .addQueryParameter("generator", "search").addQueryParameter("gsrnamespace", "6")
-                .addQueryParameter("gsrlimit", "6").addQueryParameter("gsrsearch", "$q filetype:bitmap")
-                .addQueryParameter("prop", "imageinfo").addQueryParameter("iiprop", "url|extmetadata")
-                .addQueryParameter("iiurlwidth", "800").build()
-            val body = http.newCall(Request.Builder().url(url).header("User-Agent", USER_AGENT).build()).execute()
-                .use { it.body?.string() } ?: return@runCatching null
-            val pages = Json.parseToJsonElement(body).jsonObject["query"]?.jsonObject?.get("pages")?.jsonObject ?: return@runCatching null
-            // Search hits can be any photo whose page mentions the words; keep one whose file name has the dish in it.
-            val page = pages.values.sortedBy { it.jsonObject["index"]?.jsonPrimitive?.intOrNull ?: 0 }.map { it.jsonObject }
-                .firstOrNull { relevant(it["title"]?.jsonPrimitive?.content.orEmpty(), q) } ?: return@runCatching null
-            val info = page["imageinfo"]?.jsonArray?.firstOrNull()?.jsonObject ?: return@runCatching null
-            val thumb = info["thumburl"]?.jsonPrimitive?.content ?: return@runCatching null
-            val meta = info["extmetadata"]?.jsonObject
-            fun meta(k: String) = meta?.get(k)?.jsonObject?.get("value")?.jsonPrimitive?.content.orEmpty()
-            val artist = Html.plain(meta("Artist")).substringBefore(" from ").trim().take(40)
-            val credit = listOf(artist, meta("LicenseShortName"), "Wikimedia Commons").filter { it.isNotBlank() }.joinToString(" · ")
-            FoodPhoto(thumb, credit)
-        }.getOrNull()
+    /** JPEG photos in Commons' food categories first, then any photo; the one naming most of the dish wins. */
+    private suspend fun search(q: String, dishWords: List<String>): FoodPhoto? = withContext(Dispatchers.IO) {
+        for (scope in listOf(" deepcategory:Food filemime:image/jpeg", " filemime:image/jpeg")) {
+            val found = runCatching {
+                val url = "https://commons.wikimedia.org/w/api.php".toHttpUrl().newBuilder()
+                    .addQueryParameter("action", "query").addQueryParameter("format", "json")
+                    .addQueryParameter("generator", "search").addQueryParameter("gsrnamespace", "6")
+                    .addQueryParameter("gsrlimit", "8").addQueryParameter("gsrsearch", q + scope)
+                    .addQueryParameter("prop", "imageinfo").addQueryParameter("iiprop", "url|extmetadata")
+                    .addQueryParameter("iiurlwidth", "800").build()
+                val body = http.newCall(Request.Builder().url(url).header("User-Agent", USER_AGENT).build()).execute()
+                    .use { it.body?.string() } ?: return@runCatching null
+                val pages = Json.parseToJsonElement(body).jsonObject["query"]?.jsonObject?.get("pages")?.jsonObject ?: return@runCatching null
+                fun title(p: kotlinx.serialization.json.JsonObject) = p["title"]?.jsonPrimitive?.content.orEmpty()
+                fun index(p: kotlinx.serialization.json.JsonObject) = p["index"]?.jsonPrimitive?.intOrNull ?: 0
+                fun score(p: kotlinx.serialization.json.JsonObject) = dishWords.count { title(p).lowercase().contains(stem(it)) }
+                val page = pages.values.map { it.jsonObject }.filter { relevant(title(it), q) }
+                    .sortedWith(compareByDescending<kotlinx.serialization.json.JsonObject> { score(it) }.thenBy { index(it) })
+                    .firstOrNull() ?: return@runCatching null
+                val info = page["imageinfo"]?.jsonArray?.firstOrNull()?.jsonObject ?: return@runCatching null
+                val thumb = info["thumburl"]?.jsonPrimitive?.content ?: return@runCatching null
+                val meta = info["extmetadata"]?.jsonObject
+                fun meta(k: String) = meta?.get(k)?.jsonObject?.get("value")?.jsonPrimitive?.content.orEmpty()
+                val artist = Html.plain(meta("Artist")).substringBefore(" from ").trim().take(40)
+                FoodPhoto(thumb, listOf(artist, meta("LicenseShortName"), "Wikimedia Commons").filter { it.isNotBlank() }.joinToString(" · "))
+            }.getOrNull()
+            if (found != null) return@withContext found
+        }
+        null
     }
 }
