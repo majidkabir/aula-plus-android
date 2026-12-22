@@ -260,13 +260,13 @@ object FoodPhotos {
         return out.filter { it.isNotBlank() }.distinct()
     }
 
-    private val skip = setOf("with", "sauce", "short", "small", "baked", "fried", "mixed", "fresh", "served")
+    private val skip = setOf("with", "sauce", "short", "small", "baked", "fried", "mixed", "fresh", "served", "homemade")
 
-    /** The file name has one of the query's food words ("spaghetti" in "Spaghetti_with_tuna.jpg"). */
+    /** The file name has the query's first food word, the dish itself ("chili con beans" must not take "Coffee_beans.jpg"). */
     fun relevant(title: String, q: String): Boolean {
-        val t = title.lowercase()
-        return q.lowercase().split(" ").filter { it.length >= 4 && it !in skip }
-            .any { t.contains(it.take(maxOf(4, it.length - 2))) }   // "spaghettier" ~ "spaghetti"
+        val head = q.lowercase().split(" ").firstOrNull { it.length >= 4 && it !in skip } ?: return false
+        val stem = if (head.length >= 6) head.dropLast(2) else head   // "spaghettier" ~ "spaghetti"
+        return title.lowercase().contains(stem)
     }
 
     private suspend fun search(q: String): FoodPhoto? = withContext(Dispatchers.IO) {

@@ -47,5 +47,6 @@ class MenuParserTest {
         assertEquals("carrot soup", FoodPhotos.queries("Snowman nose soup (carrot soup)", "Snemandsnæsesuppe (Gulerodssuppe)").first())
         assertEquals(true, FoodPhotos.relevant("File:Spaghetti with tuna and pumpkin.jpg", "short spaghetti"))
         assertEquals(false, FoodPhotos.relevant("File:Shakshuka in a bowl.jpg", "chili con beans"))
+        assertEquals(false, FoodPhotos.relevant("File:Coffee beans.jpg", "chili con beans"))
     }
 }
