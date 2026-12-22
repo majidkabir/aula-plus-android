@@ -223,8 +223,19 @@ object FoodPhotos {
         }
     }
 
+    /** Dishes whose photo the user said is wrong ("Forkert billede"). */
+    private val hidden: MutableSet<String> by lazy {
+        (if (AulaApp.isReady) AulaApp.prefs.getStringSet("foodPhotosHidden", emptySet()).orEmpty() else emptySet()).toMutableSet()
+    }
+
+    fun hide(dish: String) {
+        hidden += dish.lowercase()
+        if (AulaApp.isReady) AulaApp.prefs.edit().putStringSet("foodPhotosHidden", hidden.toSet()).apply()
+    }
+
     suspend fun photo(dish: String): FoodPhoto? {
         val key = dish.lowercase()
+        if (key in hidden) return null
         if (cache.containsKey(key)) return cache[key]
         val english = runCatching { Translator.translate(dish, TranslateTarget.EN) }.getOrDefault("")
         val dishWords = words(english).filter { it.length >= 4 && it !in stop && it !in skip }
@@ -288,7 +299,10 @@ object FoodPhotos {
                 fun title(p: kotlinx.serialization.json.JsonObject) = p["title"]?.jsonPrimitive?.content.orEmpty()
                 fun index(p: kotlinx.serialization.json.JsonObject) = p["index"]?.jsonPrimitive?.intOrNull ?: 0
                 fun score(p: kotlinx.serialization.json.JsonObject) = dishWords.count { title(p).lowercase().contains(stem(it)) }
-                val page = pages.values.map { it.jsonObject }.filter { relevant(title(it), q) }
+                // Only a photo of the same food: the file name must have the dish and, for a dish of several
+                // words, at least two of them. No photo is better than a wrong one.
+                val needed = minOf(2, maxOf(1, dishWords.size))
+                val page = pages.values.map { it.jsonObject }.filter { relevant(title(it), q) && (dishWords.isEmpty() || score(it) >= needed) }
                     .sortedWith(compareByDescending<kotlinx.serialization.json.JsonObject> { score(it) }.thenBy { index(it) })
                     .firstOrNull() ?: return@runCatching null
                 val info = page["imageinfo"]?.jsonArray?.firstOrNull()?.jsonObject ?: return@runCatching null

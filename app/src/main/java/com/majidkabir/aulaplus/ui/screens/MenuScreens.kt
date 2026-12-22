@@ -1,5 +1,9 @@
 package com.majidkabir.aulaplus.ui.screens
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -67,12 +71,24 @@ import kotlinx.coroutines.launch
 import java.time.format.TextStyle as DayStyle
 
 /** The dish photo from Wikimedia Commons, or a calm placeholder while it loads (or when none was found). */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun FoodPhotoBox(dish: String, modifier: Modifier = Modifier, showCredit: Boolean = true) {
     val ctx = LocalContext.current
     val brand = MaterialTheme.colorScheme.primary
-    val photo by produceState<FoodPhoto?>(null, dish) { value = FoodPhotos.photo(dish) }
-    Box(modifier.background(brand.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
+    var hidden by remember(dish) { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
+    val loaded by produceState<FoodPhoto?>(null, dish) { value = FoodPhotos.photo(dish) }
+    val photo = loaded.takeUnless { hidden }
+    Box(
+        modifier.background(brand.copy(alpha = 0.12f))
+            .combinedClickable(onClick = {}, onLongClick = { if (photo != null) menuOpen = true }),
+        contentAlignment = Alignment.Center,
+    ) {
+        DropdownMenu(menuOpen, { menuOpen = false }) {
+            DropdownMenuItem(text = { Text(L.t("Forkert billede – skjul det")) },
+                onClick = { FoodPhotos.hide(dish); hidden = true; menuOpen = false })
+        }
         Icon(Icons.Filled.Restaurant, null, tint = brand.copy(alpha = 0.35f))
         photo?.let { p ->
             AsyncImage(

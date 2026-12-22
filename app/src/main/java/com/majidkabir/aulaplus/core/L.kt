@@ -235,6 +235,7 @@ object L {
         "Diasshow" to "Slideshow",
         "Billede %d af %d" to "Photo %d of %d",
         "Oversæt" to "Translate",
+        "Forkert billede – skjul det" to "Wrong photo – hide it",
         "Madplan" to "Food menu",
         "Frokost" to "Lunch",
         "Eftermiddag: %s" to "Afternoon: %s",

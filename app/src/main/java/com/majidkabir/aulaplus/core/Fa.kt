@@ -2,6 +2,7 @@ package com.majidkabir.aulaplus.core
 
 /** Persian (فارسی) for every Danish key in [L]; same texts as the iOS String Catalog. */
 internal val faStrings: Map<String, String> = mapOf(
+    "Forkert billede – skjul det" to "عکس اشتباه است – پنهانش کن",
     "Madplan" to "برنامه غذایی",
     "Frokost" to "ناهار",
     "Eftermiddag: %s" to "عصرانه: %s",
