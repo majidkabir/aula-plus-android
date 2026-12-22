@@ -91,7 +91,7 @@ object MenuParser {
 
     /** "Dish. More words" or "Dish - more words" → ("Dish", "More words"). */
     fun split(s: String): Pair<String, String?> {
-        val cut = listOf(Regex("""\.\s+"""), Regex("""\s+-\s+""")).mapNotNull { it.find(s) }.minByOrNull { it.range.first }
+        val cut = listOf(Regex("""\.\s+"""), Regex("""\s+-\s*""")).mapNotNull { it.find(s) }.minByOrNull { it.range.first }
             ?: return clean(s) to null
         val main = clean(s.substring(0, cut.range.first))
         var rest = s.substring(cut.range.first).trim(' ', '.', '-', '(')
