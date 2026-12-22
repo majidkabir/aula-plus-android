@@ -117,6 +117,7 @@ fun TodayScreen() {
         }
     }
     // Reads new messages and posts on the phone for things to do.
+    LaunchedEffect(Repo.posts.value) { com.majidkabir.aulaplus.data.MenuStore.refresh(Repo.posts.value.orEmpty()) }
     LaunchedEffect(Repo.threads.value, Repo.posts.value) {
         ParentTaskFinder.update(Repo.threads.value.orEmpty(), Repo.posts.value.orEmpty(), Repo.session.value?.displayName.orEmpty())
     }
@@ -168,6 +169,7 @@ fun TodayScreen() {
                 ) { nav.open("child/${child.id}") }
             }
         }
+        item { TodayMenuCard() }
         item { ParentTasksCard() }
         val unread = (Repo.threads.value ?: emptyList()).filter { !it.isRead }.take(3)
         if (unread.isNotEmpty()) {

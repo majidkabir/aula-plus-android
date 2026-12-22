@@ -58,8 +58,35 @@ object Demo {
     val posts get() = listOf(
         Post(1, "Julefrokost i SFO'en", "<p>Vi holder julefrokost torsdag d. 18. Alle forældre er velkomne fra kl. 15.</p>", ago(90), "SFO Solstrålen", true, emptyList(), true),
         Post(2, "Nyt fra skolebestyrelsen", "<p>Referat fra seneste møde er nu tilgængeligt.</p>", ago(60 * 30), "Skolebestyrelsen", false, listOf(Attachment("Referat.pdf", null))),
+        Post(4, "Menu uge ${AulaDate.today().get(java.time.temporal.IsoFields.WEEK_OF_WEEK_BASED_YEAR)}", "<p>Hermed ugens menu. Velbekomme!</p>", ago(60 * 24 * 2), "Børnehuset Solsikken", false, listOf(Attachment("Menu.pdf", null))),
         Post(3, "Lus i 3.A", "<p>Tjek venligst jeres børns hår i weekenden.</p>", ago(60 * 24 * 3), "Line Hansen", false, emptyList(), true),
     )
+
+    /** This week's menu, as read from a real menu PDF. */
+    fun menus(): List<WeekMenu> {
+        val text = """
+            Menu uge 51
+            Mandag
+            Frokost: Korte spaghettier med græskar/peberfrugt sauce. Hertil brændt grønkålspesto og revet parmesan.
+            Eftermiddag: Knækbrød med smør, ost og frugt.
+            Tirsdag
+            Frokost: Chili con bønne med bulgur og cremefraiche - igen, ja!
+            Eftermiddag: Ølandsbrød med smør og frugt.
+            Onsdag
+            Frokost: Kylling og selleri i kokoskarry med ris.
+            Eftermiddag: Rugbrød med makrelsalat og grønt.
+            Torsdag
+            Frokost: Tærte med spinat og laks med gulerodsråkost på siden.
+            Eftermiddag: Ølandsbrød med smør og frugt.
+            Fredag
+            Frokost: Risengrød med kanelsukker og smørklat.
+            Eftermiddag: Rugbrød med æggesalat og frugt.
+        """.trimIndent()
+        val p = MenuParser.parse(text) ?: return emptyList()
+        val t = AulaDate.today()
+        val w = t.get(java.time.temporal.IsoFields.WEEK_OF_WEEK_BASED_YEAR)
+        return listOf(WeekMenu(t.get(java.time.temporal.IsoFields.WEEK_BASED_YEAR), w, p.days, 4, "Menu uge $w", "Menu.pdf", null))
+    }
 
     val importantDates get() = listOf(
         ImportantDate("d1", "Forældremøde 3.A", at(1, 17)),

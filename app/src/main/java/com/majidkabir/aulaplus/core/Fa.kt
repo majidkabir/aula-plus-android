@@ -2,6 +2,15 @@ package com.majidkabir.aulaplus.core
 
 /** Persian (فارسی) for every Danish key in [L]; same texts as the iOS String Catalog. */
 internal val faStrings: Map<String, String> = mapOf(
+    "Madplan" to "برنامه غذایی",
+    "Frokost" to "ناهار",
+    "Eftermiddag: %s" to "عصرانه: %s",
+    "Frokost i dag" to "ناهار امروز",
+    "Se ugens madplan" to "دیدن برنامه غذایی این هفته",
+    "Ingen madplan endnu" to "هنوز برنامه غذایی‌ای نیست",
+    "Når institutionen lægger ugens menu som PDF i et opslag, vises den her." to "وقتی مؤسسه منوی هفته را به‌صورت PDF در یک پست بگذارد، اینجا نمایش داده می‌شود.",
+    "Menuen læses fra PDF'en i opslaget. Billederne er eksempler fra Wikimedia Commons – ikke institutionens mad." to "منو از فایل PDF پست خوانده می‌شود. عکس‌ها نمونه‌هایی از Wikimedia Commons هستند، نه غذای خود مؤسسه.",
+    "Foto: %s" to "عکس: %s",
     "Marker alle som læst" to "علامت‌گذاری همه به‌عنوان خوانده‌شده",
     "Lås med fingeraftryk" to "قفل با اثر انگشت",
     "Fysisk placering" to "حضور فیزیکی",
