@@ -243,15 +243,16 @@ object FoodPhotos {
         Regex("""\(([^)]*)\)""").find(english)?.let { m -> words(m.groupValues[1]).takeIf { it.isNotEmpty() }?.let { out += it.joinToString(" ") } }
         val e = words(english.replace(Regex("""\([^)]*\)"""), " "))
         if (e.isNotEmpty()) {
-            out += e.take(6).joinToString(" ")
+            // The dish itself first ("short spaghetti"), then with its main side, then the whole line.
             val w = e.indexOf("with")
             if (w > 0) {
                 val before = e.subList(0, w)
                 val after = e.subList(w + 1, e.size).filterNot { it in setOf("and", "a", "the", "of") }
-                after.firstOrNull()?.let { out += (before.takeLast(1) + it).joinToString(" ") }
                 out += before.joinToString(" ")
+                after.firstOrNull()?.let { out += (before.takeLast(1) + it).joinToString(" ") }
                 out += before.last()
             }
+            out += e.take(6).joinToString(" ")
         }
         val d = words(danish)
         val m = d.indexOf("med")
@@ -259,18 +260,29 @@ object FoodPhotos {
         return out.filter { it.isNotBlank() }.distinct()
     }
 
+    private val skip = setOf("with", "sauce", "short", "small", "baked", "fried", "mixed", "fresh", "served")
+
+    /** The file name has one of the query's food words ("spaghetti" in "Spaghetti_with_tuna.jpg"). */
+    fun relevant(title: String, q: String): Boolean {
+        val t = title.lowercase()
+        return q.lowercase().split(" ").filter { it.length >= 4 && it !in skip }
+            .any { t.contains(it.take(maxOf(4, it.length - 2))) }   // "spaghettier" ~ "spaghetti"
+    }
+
     private suspend fun search(q: String): FoodPhoto? = withContext(Dispatchers.IO) {
         runCatching {
             val url = "https://commons.wikimedia.org/w/api.php".toHttpUrl().newBuilder()
                 .addQueryParameter("action", "query").addQueryParameter("format", "json")
                 .addQueryParameter("generator", "search").addQueryParameter("gsrnamespace", "6")
-                .addQueryParameter("gsrlimit", "1").addQueryParameter("gsrsearch", "$q filetype:bitmap")
+                .addQueryParameter("gsrlimit", "6").addQueryParameter("gsrsearch", "$q filetype:bitmap")
                 .addQueryParameter("prop", "imageinfo").addQueryParameter("iiprop", "url|extmetadata")
                 .addQueryParameter("iiurlwidth", "800").build()
             val body = http.newCall(Request.Builder().url(url).header("User-Agent", USER_AGENT).build()).execute()
                 .use { it.body?.string() } ?: return@runCatching null
             val pages = Json.parseToJsonElement(body).jsonObject["query"]?.jsonObject?.get("pages")?.jsonObject ?: return@runCatching null
-            val page = pages.values.minByOrNull { it.jsonObject["index"]?.jsonPrimitive?.intOrNull ?: 0 }?.jsonObject ?: return@runCatching null
+            // Search hits can be any photo whose page mentions the words; keep one whose file name has the dish in it.
+            val page = pages.values.sortedBy { it.jsonObject["index"]?.jsonPrimitive?.intOrNull ?: 0 }.map { it.jsonObject }
+                .firstOrNull { relevant(it["title"]?.jsonPrimitive?.content.orEmpty(), q) } ?: return@runCatching null
             val info = page["imageinfo"]?.jsonArray?.firstOrNull()?.jsonObject ?: return@runCatching null
             val thumb = info["thumburl"]?.jsonPrimitive?.content ?: return@runCatching null
             val meta = info["extmetadata"]?.jsonObject

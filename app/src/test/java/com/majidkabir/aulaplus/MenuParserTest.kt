@@ -42,8 +42,10 @@ class MenuParserTest {
     }
 
     @Test fun photoQueries() {
-        assertEquals(listOf("short spaghetti with pumpkin pepper sauce", "spaghetti pumpkin", "short spaghetti", "spaghetti", "korte spaghettier"),
+        assertEquals(listOf("short spaghetti", "spaghetti pumpkin", "spaghetti", "short spaghetti with pumpkin pepper sauce", "korte spaghettier"),
             FoodPhotos.queries("Short spaghetti with pumpkin/pepper sauce", "Korte spaghettier med græskar"))
         assertEquals("carrot soup", FoodPhotos.queries("Snowman nose soup (carrot soup)", "Snemandsnæsesuppe (Gulerodssuppe)").first())
+        assertEquals(true, FoodPhotos.relevant("File:Spaghetti with tuna and pumpkin.jpg", "short spaghetti"))
+        assertEquals(false, FoodPhotos.relevant("File:Shakshuka in a bowl.jpg", "chili con beans"))
     }
 }
